@@ -1,0 +1,245 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dispatch Board (Refined · Phone) · Dharti Ops</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="46c44d90284c8201===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#164223',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#2E5A38',
+        'on-primary-container': '#9FD0A5',
+        'secondary': '#80552C',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#FEC391',
+        'on-secondary-container': '#794E26',
+        'tertiary': '#214127',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#38583D',
+        'on-tertiary-container': '#A8CDAA',
+        'error': '#B4271F',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD5',
+        'on-error-container': '#910809',
+        'warning': '#9B4500',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFDBCA',
+        'on-warning-container': '#331200',
+        'success': '#136D34',
+        'on-success': '#FFFFFF',
+        'success-container': '#A0F6AD',
+        'on-success-container': '#00210A',
+        'info': '#00658B',
+        'on-info': '#FFFFFF',
+        'info-container': '#C5E7FF',
+        'on-info-container': '#001E2D',
+        'background': '#FFF8F0',
+        'on-background': '#1E1B15',
+        'surface': '#FFF8F0',
+        'surface-dim': '#E0D9CE',
+        'surface-bright': '#FFF8F0',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#FAF3E7',
+        'surface-container': '#F4EDE2',
+        'surface-container-high': '#EFE7DC',
+        'surface-container-highest': '#E9E1D7',
+        'on-surface': '#1E1B15',
+        'surface-variant': '#DDE5DA',
+        'on-surface-variant': '#414941',
+        'outline': '#727970',
+        'outline-variant': '#C1C9BE',
+        'inverse-surface': '#333029',
+        'inverse-on-surface': '#F7F0E5',
+        'inverse-primary': '#A2D2A7',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Archivo"', 'sans-serif'],
+        'headline': ['"Archivo"', 'sans-serif'],
+        'title': ['"Reddit Sans"', 'sans-serif'],
+        'body': ['"Reddit Sans"', 'sans-serif'],
+        'label': ['"Reddit Sans"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Reddit+Sans:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-surface-dim text-on-surface font-body antialiased">
+  <div class="max-w-[360px] mx-auto min-h-screen bg-surface flex flex-col border-x border-outline-variant">
+    <!-- Separate Prototype State Bar -->
+    <div class="bg-surface-container-highest border-b border-outline-variant px-gutter-sm py-gutter-xs flex flex-col gap-gutter-xs">
+      <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Prototype State Preview</span>
+      <div class="grid grid-cols-4 gap-gutter-xs" role="tablist" aria-label="Prototype State">
+        <button type="button" role="tab" aria-selected="true" onclick="setState(&#39;empty&#39;)" id="dp-empty" class="min-h-[32px] rounded-sm bg-primary text-on-primary text-label-sm font-label focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Empty</button>
+        <button type="button" role="tab" aria-selected="false" onclick="setState(&#39;loading&#39;)" id="dp-loading" class="min-h-[32px] rounded-sm text-on-surface hover:bg-surface-container text-label-sm font-label focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Loading</button>
+        <button type="button" role="tab" aria-selected="false" onclick="setState(&#39;conflict&#39;)" id="dp-conflict" class="min-h-[32px] rounded-sm text-on-surface hover:bg-surface-container text-label-sm font-label focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Conflict</button>
+        <button type="button" role="tab" aria-selected="false" onclick="setState(&#39;confirmed&#39;)" id="dp-confirmed" class="min-h-[32px] rounded-sm text-on-surface hover:bg-surface-container text-label-sm font-label focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Confirmed</button>
+      </div>
+    </div>
+
+    <header class="bg-primary text-on-primary px-gutter-md py-gutter-md flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-sm">
+        <span class="material-symbols-outlined text-[24px]" aria-hidden="true">calendar_clock</span>
+        <div>
+          <div class="font-headline text-title-md">Dispatch Board</div>
+          <div class="font-label text-label-sm text-on-primary-container">Dharti Ops · Cluster</div>
+        </div>
+      </div>
+      <a href="../refined-laptop/DispatchBoardLaptop.html" class="min-h-[36px] px-gutter-sm rounded bg-primary-container text-on-primary text-label-sm font-label inline-flex items-center gap-gutter-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-primary">
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">laptop_mac</span>
+        Laptop
+      </a>
+    </header>
+
+    <main class="flex-1 p-gutter-md flex flex-col gap-gutter-lg">
+      <div id="dp-conflict-box" hidden role="alert" class="p-gutter-md rounded-md bg-error-container text-on-error-container border border-error flex flex-col gap-gutter-sm">
+        <div class="flex items-center gap-gutter-xs font-title text-title-md">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">event_busy</span>
+          Conflict on Ticket #Q-001
+        </div>
+        <p class="text-body-md">Selected unit overlaps earlier slot + transit buffer. Ticket stays Queued.</p>
+        <button type="button" onclick="setState(&#39;confirmed&#39;)" class="w-full min-h-[44px] rounded bg-error text-on-error text-label-md font-label">Pick Next Free Window</button>
+      </div>
+
+      <div id="dp-confirmed-box" hidden role="status" class="p-gutter-md rounded-md bg-success-container text-on-success-container flex flex-col gap-gutter-xs">
+        <div class="flex items-center gap-gutter-xs font-title text-title-md">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">check_circle</span>
+          Slot Confirmed &amp; Dispatched
+        </div>
+        <p class="text-body-md">Ticket #Q-001 moved to Confirmed.</p>
+      </div>
+
+      <section class="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-md">
+        <div class="flex items-center justify-between">
+          <h1 class="font-title text-title-md text-on-surface">FIFO Queue</h1>
+          <span id="dp-q-count" class="font-label text-label-sm text-on-surface-variant tabular-nums">0 Queued</span>
+        </div>
+
+        <div id="dp-q-empty" class="p-gutter-lg rounded bg-surface-container-low border border-dashed border-outline-variant text-center flex flex-col items-center gap-gutter-sm">
+          <span class="material-symbols-outlined text-[28px] text-on-surface-variant" aria-hidden="true">queue</span>
+          <div class="font-title text-title-md text-on-surface">No queued tickets</div>
+          <a href="./DeskBookingPhone.html" class="w-full min-h-[44px] rounded bg-surface-container-lowest border border-outline-variant text-primary text-label-md font-label inline-flex items-center justify-center">Create Booking Ticket</a>
+        </div>
+
+        <div id="dp-q-loading" hidden class="p-gutter-md rounded bg-surface-container-low border border-outline-variant flex flex-col gap-gutter-xs" aria-busy="true">
+          <div class="h-4 w-1/2 rounded bg-surface-container-highest"></div>
+          <div class="h-3 w-3/4 rounded bg-surface-container-high"></div>
+        </div>
+
+        <div id="dp-q-item" hidden class="p-gutter-md rounded bg-surface-container-low border-2 border-error flex flex-col gap-gutter-sm">
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-title-md text-on-surface">#Q-001</span>
+            <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-error-container text-on-error-container text-label-sm font-label">Conflict · Queued</span>
+          </div>
+          <div class="text-body-md text-on-surface-variant">Rotavator · 1.5 ac · Morning Window</div>
+          <button type="button" onclick="setState(&#39;confirmed&#39;)" class="w-full min-h-[48px] rounded bg-primary text-on-primary text-label-lg font-label">Assign Free Slot</button>
+        </div>
+      </section>
+    </main>
+
+    <nav aria-label="Primary" class="bg-surface-container-low border-t border-outline-variant grid grid-cols-5">
+      <a href="./DeskBookingPhone.html" class="min-h-[52px] flex flex-col items-center justify-center gap-gutter-xs text-on-surface text-label-sm font-label hover:bg-surface-container">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">inbox</span>
+        <span>Desk</span>
+      </a>
+      <a href="./DispatchBoardPhone.html" aria-current="page" class="min-h-[52px] flex flex-col items-center justify-center gap-gutter-xs bg-primary text-on-primary text-label-sm font-label">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">calendar_clock</span>
+        <span>Dispatch</span>
+      </a>
+      <a href="./OperatorJobsPhone.html" class="min-h-[52px] flex flex-col items-center justify-center gap-gutter-xs text-on-surface text-label-sm font-label hover:bg-surface-container">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">engineering</span>
+        <span>Jobs</span>
+      </a>
+      <a href="./StoreMechanicPhone.html" class="min-h-[52px] flex flex-col items-center justify-center gap-gutter-xs text-on-surface text-label-sm font-label hover:bg-surface-container">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">handyman</span>
+        <span>Store</span>
+      </a>
+      <a href="./BillingOwnerPhone.html" class="min-h-[52px] flex flex-col items-center justify-center gap-gutter-xs text-on-surface text-label-sm font-label hover:bg-surface-container">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">receipt_long</span>
+        <span>Billing</span>
+      </a>
+    </nav>
+  </div>
+
+  <script>
+    function setState(state) {
+      ['empty', 'loading', 'conflict', 'confirmed'].forEach(s => {
+        const b = document.getElementById('dp-' + s);
+        const active = s === state;
+        b.setAttribute('aria-selected', active ? 'true' : 'false');
+        b.className = active
+          ? 'min-h-[32px] rounded-sm bg-primary text-on-primary text-label-sm font-label focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+          : 'min-h-[32px] rounded-sm text-on-surface hover:bg-surface-container text-label-sm font-label focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+      });
+      document.getElementById('dp-conflict-box').hidden = state !== 'conflict';
+      document.getElementById('dp-confirmed-box').hidden = state !== 'confirmed';
+      document.getElementById('dp-q-empty').hidden = state === 'loading' || state === 'conflict';
+      document.getElementById('dp-q-loading').hidden = state !== 'loading';
+      document.getElementById('dp-q-item').hidden = state !== 'conflict';
+      document.getElementById('dp-q-count').textContent = state === 'conflict' ? '1 Queued' : '0 Queued';
+    }
+  </script>
+
+
+</body></html>

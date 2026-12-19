@@ -24,6 +24,8 @@ export function createApp() {
            AND to_regclass('assignments') IS NOT NULL AND to_regclass('segments') IS NOT NULL
            AND to_regclass('invoice_balances') IS NOT NULL
            AND to_regclass('emis') IS NOT NULL AND to_regclass('claims') IS NOT NULL
+           AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('villages')
+                       AND attname='longitude' AND NOT attisdropped)
            AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('segments')
                        AND attname='finish_variance_confirmed' AND NOT attisdropped) AS ready
       `)
@@ -39,6 +41,7 @@ export function createApp() {
   api.use(dispatchRouter)
   api.use(fieldApi({ withTx, now, lockCalendar, lockCrew, uploadDir: process.env.UPLOAD_DIR || 'uploads' }))
   app.use('/api', api)
+  app.use(express.static('client'))
   app.use((_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Route not found.')))
   app.use(handleError)
   return app

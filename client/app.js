@@ -1,0 +1,500 @@
+import { saveReport } from './report.js'
+import { locationValues, showMap } from './location.js'
+import { exportRecords } from './exports.js'
+
+const pages = {
+  desk: ['Desk', 'Desk & Booking', 'Log missed calls, verify fields and queue service tickets.', 'M3 4h18v16H3z M3 13h5l2 3h4l2-3h5'],
+  dispatch: ['Dispatch', 'Dispatch Board', 'Assign tickets to machines and crews, or manage rain delays.', 'M3 5h18v16H3z M7 3v4m10-4v4M3 10h18M12 13v3l3 1'],
+  jobs: ['Jobs', 'Field Operator — My Jobs', 'Start jobs, record readings and capture farmer review.', 'M5 4h14v18H5z M9 2h6v4H9z M8 14l3 3 5-6'],
+  store: ['Store', 'Store & Mechanic', 'Issue tools, inspect returns and track repairs.', 'M15 3a6 6 0 0 0-6 8L2 18l4 4 7-7a6 6 0 0 0 8-7l-4 4-5-5 4-4z'],
+  billing: ['Billing', 'Billing & Owner', 'Record payments and review village and farmer balances.', 'M5 2l3 2 4-2 4 2 3-2v20l-3-2-4 2-4-2-3 2z M9 8h6M9 12h6M9 16h4']
+}
+const $ = selector => document.querySelector(selector)
+const main = $('main')
+const escape = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const money = paise => '₹' + (paise / 100).toLocaleString('en-IN',{maximumFractionDigits:2})
+const time = value => new Date(value).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})
+const india = date => new Date(+date + 330 * 60000).toISOString().slice(0,16)
+const stamp = local => local + ':00+05:30'
+const icon = key => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${pages[key][3]}"/></svg>`
+const badge = (value,wait=false) => `<mark class="${wait?'wait':''}">${escape(value)}</mark>`
+const link = (page,text,params='') => `<a class="btn" href="#${page}${params}">${text}</a>`
+const button = (text,action,primary=false) => `<button type="button" data-action="${action}" class="${primary?'primary':''}">${text}</button>`
+const card = (title,body,extra='') => `<article><section><h2>${title}</h2>${extra}</section>${body}</article>`
+const columns = (left,right) => `<div class="columns"><div class="stack">${left}</div><div class="stack">${right}</div></div>`
+const row = (title,description,action='') => `<div class="row"><div><strong>${escape(title)}</strong><small>${escape(description)}</small></div>${action}</div>`
+const list = (items,render,empty) => items.length ? items.map(render).join('') : `<div class="empty">${icon(page)}${empty}</div>`
+const field = (label,name,type='text',value='',attrs='required') => `<label>${label}<input name="${name}" type="${type}" value="${escape(value)}" ${attrs}></label>`
+const check = (label,name) => `<label><input name="${name}" type="checkbox">${label}</label>`
+const select = (label,name,options,selected='') => `<label>${label}<select name="${name}" required><option value="">Select…</option>${options.map(item=>{
+  const [id,title] = Array.isArray(item)?item:[item,item]
+  return `<option value="${escape(id)}" ${String(selected)===String(id)?'selected':''}>${escape(title)}</option>`
+}).join('')}</select></label>`
+const fields = content => `<div class="fields">${content}</div>`
+const form = (action,content,submit) => `<form data-action="${action}">${content}<button class="primary">${submit}</button></form>`
+const fold = (label,content) => `<details><summary>${label}</summary><div>${content}</div></details>`
+const decimal = (label,name,value='') => field(label,name,'number',value,'required min="0" step="0.0001"')
+const cash = (label,name,value='') => field(label,name,'number',value,'required min="0" step="0.01"')
+const paise = value => Math.round(Number(value)*100)
+const farmerOptions = farmers => farmers.map(f=>[f.id, f.name+' · '+f.village_name+' · '+f.phone])
+const windows = () => fields(field('From (IST)','start','datetime-local',india(new Date()))+
+  field('Until (IST)','end','datetime-local',india(new Date(Date.now()+86400000))))
+let page, params, day, version=0
+let selectedFarmer='', selectedRequest=''
+let data={}
+async function api(path,body,method='POST'){
+  const upload = body instanceof FormData
+  const response = await fetch('/api/'+path,body===undefined?{signal:AbortSignal.timeout(20000)}:{
+    method,headers:upload?{}:{'Content-Type':'application/json'},
+    body:upload?body:JSON.stringify(body)
+  })
+  const result = await response.json()
+  if(!response.ok) throw Error([result.message || 'Service unavailable',...Object.values(result.fields || {})].join(' '))
+  return result
+}
+let selectedVillage=''
+function villageForm(village) {
+  const pin = village?.latitude == null ? '' : village.latitude + ', ' + village.longitude
+  const location = field('District and state (optional)', 'district', 'text', village?.district, 'maxlength="200"') +
+    fold('Map pin (optional)', field('Latitude, longitude', 'pin', 'text', pin, 'placeholder="22.7196, 75.8577"') +
+      '<p>In Google Maps, press and hold a place or right-click it. Copy its coordinates and paste them here.</p>') +
+    button('Show on Google Maps', 'showMap') + '<div class="preview" aria-live="polite"></div>'
+  if (village) {
+    return form('location:'+village.id, field('Village','name','text',village.name,'readonly') + location,'Save location')
+  }
+  return form('village', field('Village name','name') + location +
+    select('Dispatch zone','zone',zones) +
+    '<p>Choose the code your dispatch team uses for travel times.</p>' +
+    field('Acres per bigha (optional)','factor','number','','min="0.00000001" step="any"') +
+    '<p>Leave blank if you measure fields in acres.</p>', 'Save village')
+}
+
+function setup(villages, farmers, village, farmer) {
+  const hasField = farmers.some(f => f.fields.length)
+  const next = !villages.length ? 'village' : !farmers.length ? 'farmer' : !hasField ? 'field' : ''
+  const labels = {village:'1. Add a village', farmer:'2. Add a farmer', field:'3. Add a field'}
+  const forms = {
+    village: villageForm(),
+    farmer: form('farmer', field('Name','name')+field('Phone','phone','tel')+village, 'Save farmer'),
+    field: form('field', farmer+village+field('Survey number or label','label')+field('Crop','crop')+
+      fields(decimal('Area','input_qty')+select('Unit','input_unit',['ACRE','BIGHA'],'ACRE')), 'Save field')
+  }
+  const steps = Object.entries(labels).map(([key,label]) =>
+    `<button type="button" data-action="setup:${key}" aria-expanded="false" aria-controls="setup-${key}"
+      class="${key===next?'primary':''}">${label}</button>`).join('')
+  const panels = Object.entries(forms).map(([key,content]) =>
+    `<div id="setup-${key}" hidden>${content}</div>`).join('')
+  const saved = villages.length ? fold('Saved villages and maps ('+villages.length+')',
+    button('Download villages CSV','csv:villages') +
+    villages.map(v=>fold(escape([v.name,v.district,v.zone].filter(Boolean).join(' · ')),villageForm(v))).join('')) : ''
+  return '<article class="setup"><section><div><h2>Village &amp; farmer setup</h2>'+
+    (next ? '<p>Complete these steps before your first booking.</p>' : '')+
+    '</div><div class="actions">'+steps+'</div></section>'+
+    panels+saved+'</article>'
+}
+function desk({requests,farmers,villages}){
+  const open = requests.filter(r=>r.state==='OPEN' && r.source!=='GROUP')
+  const recent = requests.flatMap(r=>r.bookings).reverse().slice(0,10)
+  const inbox = card('Calls and requests',list(open,r=>row(r.phone,r.source+' · '+time(r.created_at),button('Book','use:'+r.id)),'No missed calls or requests')+
+    fold('Log a call',form('call',field('Phone','phone','tel')+select('Source','source',['MISSED','CALL','VOICE'],'MISSED'),'Save request')),badge(open.length+' open'))
+  const village = select('Village','village_id',villages.map(v=>[v.id,v.name]),selectedVillage)
+  const farmer = select('Farmer','farmer_id',farmerOptions(farmers),selectedFarmer)
+  const search = card('Farmer & Field Search',field('Search name, phone or survey number','search','search','','')+
+    '<div id="matches" aria-live="polite"></div>')
+  const booking = card('Create Booking Ticket',form('book',
+    select('Request','request', [['new','New manual booking'],...open.map(r=>[r.id,r.phone+' · '+r.source+' #'+r.id])],selectedRequest||'new')+
+    '<h3>1. Farmer &amp; Field Verification</h3>'+farmer+'<div id="plot"></div>'+
+    '<h3>2. Service &amp; Requested Window</h3>'+select('Service','service',[['ROTAVATOR','Rotavator · ₹1,000/hour'],['DRILL','Drill · ₹900/acre'],['HARVEST','Harvest · ₹2,000/acre']])+
+    windows()+'<h3>3. Area &amp; Agreed Rate</h3><div id="agreement" aria-live="polite"></div>','Log queued ticket'),badge('Awaiting dispatch',true))
+  const tickets = card('Recent Tickets', list(recent,t=>row(t.ticket,t.service,badge(t.status,t.status==='QUEUED')),'No tickets yet'),
+    recent.length ? button('All bookings CSV','csv:bookings') : '<small>CSV available after your first booking.</small>')
+  return setup(villages,farmers,village,farmer)+columns(inbox+search,booking+tickets)
+}
+function plots(){
+  const farmer = data.farmers.find(f=>f.id===Number($('[data-action="book"] select[name=farmer_id]').value))
+  $('#plot').innerHTML = select('Village & survey plot','field_id',(farmer?.fields||[]).map(f=>[f.id,
+    [data.villages.find(v=>v.id===f.village_id)?.name,f.label,f.crop,Number(f.acres)+' ac'].join(' · ')]))+
+    (farmer&&!farmer.fields.length?'<p>Add a field for this farmer first.</p>':'')
+}
+function agreement(){
+  const booking=$('form[data-action=book]').elements
+  const farmer=data.farmers.find(f=>f.id===Number(booking.farmer_id.value))
+  const plot=farmer?.fields.find(f=>f.id===Number(booking.field_id.value))
+  const rate=booking.service.selectedOptions[0]?.textContent.split(' · ')[1]
+  $('#agreement').innerHTML=row(plot?Number(plot.acres)+' acres':'Select a field', 'Saved field area',badge(rate||'Select service'))
+}
+const zones=['SAN','DEP','MHO','HAT','RAU']
+const dayPicker = () => field('Shift date (IST)','day','date',day)
+function dispatch({board,recovery}){
+  const roster = card('Machine & Crew Roster',Object.entries(board.free_counts).map(([kind,count])=>row(kind,'',badge(count+' free'))).join('')+
+    fold('View equipment and operators',
+      list(board.assets,a=>row(a.code,a.kind+' · '+a.home_zone,badge(a.condition,a.condition!=='READY')),'Register equipment in Store.')+
+      list(board.operators,o=>row(o.name,o.code+' · '+o.home_zone,badge(o.available?'Available':'Absent',!o.available)),'Register an operator below.'))+
+    board.unavailable_reasons.map(r=>row(r.code,r.reason)).join('')+
+    fold('Register operator',form('operator',field('Name','name')+field('Code','code')+select('Home zone','home_zone',zones)+cash('Hourly wage (₹)','wage'),'Save operator')))
+  const queue = card('Waiting for dispatch',list(board.queue,b=>fold(escape(b.ticket+' · '+b.farmer+' · '+b.service),
+    row(b.label+' · '+Number(b.agreed_acres)+' ac',time(b.window_start_at)+' – '+time(b.window_end_at),badge(b.status,true))+
+    form('preview:'+b.id,fields(field('Earliest (IST)','earliest_at','datetime-local',day+'T06:00')+
+      field('Minutes','minutes','number',60,'required min="1" max="720"')),'Preview crew')),
+    'No queued tickets') ,badge(board.queue.length+' queued'))
+  const slots = card('Confirmed Assignments',list(board.reservations,s=>row(s.ticket,time(s.start_at)+' – '+time(s.end_at),
+    link('jobs','View jobs','?day='+day+'&operator='+s.operator_id))+
+    (s.state==='RESERVED'?fold('Delay '+escape(s.ticket),form('delay:'+s.id,windows(),'Preview delay')):''),'No reservations for this day'))
+  const locks=card('Mechanic Locks',list(recovery.repairs,r=>row(r.code,r.issue,badge(r.state,true)),'No units in repair'))
+  return dayPicker()+columns(roster+locks+card('Rain Delays & Recovery',list(recovery.paused,b=>row(b.ticket,Number(b.remaining_acres)+' acres remaining'),'No paused jobs')),queue+slots)
+}
+function jobs({board,jobs}){
+  const picker=fields(dayPicker()+select('Operator','operator',board.operators.map(o=>[o.id,o.name+' · '+o.code]),params.get('operator')))
+  const assignments=list(jobs,j=>{
+    const info=row(j.ticket+' · '+j.farmer,j.field+' · '+j.service+' · '+j.power_code+' · '+time(j.start_at),badge(j.state))
+    if(j.state==='RESERVED') return info+form('start:'+j.assignment_id,decimal('Opening meter (hours)','meter_start',j.meter),'Start job')
+    return info
+  },params.has('operator')?'No confirmed jobs yet':'Choose an operator to see their shift.')
+  const work=list(jobs.filter(j=>j.state==='ACTIVE'),j=>row(j.ticket,j.power_code+' · Opening meter '+Number(j.meter))+
+    fold('Record diesel',form('diesel:'+j.segment_id,decimal('Litres','liters')+cash('Cost (₹)','cost'),'Save diesel'))+
+    form('finish:'+j.segment_id,fields(decimal('Closing meter','meter_end')+field('Excluded minutes','stuck_min','number',0,'required min="0"'))+
+      decimal('Completed acres','acres',Number(j.remaining_acres))+field('Field photo · JPEG or PNG, up to 5 MiB','photo','file','','accept="image/jpeg,image/png"')+
+      select('Farmer review','decision',[['ACCEPTED','Confirm work'],['DISPUTED','Dispute and hold billing']])+
+      field('Farmer note','note')+check('Confirm difference from estimated area','variance')+
+      field('Breakdown issue (only for an interruption)','issue','text','',''),'Submit work or breakdown'),
+      'Start a confirmed assignment to enter readings.')
+  return picker+columns(card('Confirmed Assignments',assignments),card('Meter, Diesel & Field Photo',work))
+}
+
+
+function store({stock,farmers}){
+  const checkout=card('Tool Serial Search & Checkout',form('checkout',
+    field('Tool serial','serial','search')+'<div id="serial"></div>'+
+    select('Borrower','farmer_id',farmerOptions(farmers))+field('Condition at issue','out_condition')+
+    fields(field('Deposit (₹)','deposit','number',1000,'readonly')+field('Due back (IST)','due_at','datetime-local')),
+    'Checkout & hold deposit')+
+    fold('Register equipment',form('asset',field('Serial / code','code')+select('Type','kind',['TRACTOR','COMBINE','DRILL','ROTAVATOR','PUMP','SPRAYER'])+
+      select('Home zone','home_zone',zones)+decimal('Meter','meter','0'),'Register asset')))
+  const repairs=card('Mechanic Bay',list(stock.open_repairs,r=>fold(escape(r.code+' · '+r.issue),
+    form('repair:'+r.id,cash('Repair cost (₹)','cost')+field('Next service meter (optional)','next_service','number','','min="0" step="any"'),'Resolve repair')),'No units in repair')+
+    fold('Schedule repair',form('maintenance',select('Equipment','asset_id',stock.assets.map(a=>[a.id,a.code]))+field('Issue','issue'),'Open repair')),badge(stock.open_repairs.length+' active'))
+  const returns=card('Overdue Returns & Inspection',list(stock.rentals,r=>fold(escape(r.code+' · '+r.name+' · '+(r.overdue?r.days_overdue+' days overdue':'Due '+time(r.due_at))),
+    form('return:'+r.id,field('Return condition','in_condition')+check('Damaged','damaged')+cash('Damage deduction (₹)','damage',0),'Complete return')),'No tools on loan'))
+  return columns(checkout,repairs+returns)
+}
+function billing({report,invoices,dues,invoice,stock}){
+  const totals=[['Billed',report.billed_p],['Collected',report.collected_p],['Outstanding',report.outstanding_p],
+    ['Revenue less diesel & repairs',report.by_machine.reduce((total,m)=>total+m.revenue_less_diesel_repairs_p,0)]]
+  const stats=`<div class="stats">${totals.map(([title,n])=>`<article><small>${title}</small><strong>${money(n)}</strong></article>`).join('')}</div>`
+  const selector=select('Invoice · all dates','invoice',invoices.map(i=>[i.id,i.number+' · '+money(i.due_p)+' due']),invoice?.id)
+  const receipt=invoice?row(invoice.number,invoice.farmer,badge(invoice.status))+
+    invoice.lines.map(l=>row(l.label,l.asset_code,money(l.amount_p))).join('')+
+    row('Total',money(invoice.total_p),'')+invoice.payments.map(p=>row(p.method,time(p.paid_at),money(p.amount_p))).join('')+
+    row('Balance due',invoice.due_on,badge(money(invoice.due_p),invoice.due_p>0))+button('Download receipt PDF','receipt')+button('Print receipt','print')+
+    (invoice.due_p>0?form('pay:'+invoice.id,cash('Payment amount (₹)','amount',invoice.due_p/100)+
+      select('Method','method',['CASH','UPI'],'CASH')+'<div id="reference"></div>','Record payment'):''):
+    '<div class="empty">Select an invoice to view payment details.</div>'
+  const balances=card('Balances by village and farmer',list(report.by_village,v=>fold(escape(v.name)+' · '+money(v.due_p),
+    list(dues.filter(d=>d.village_id===v.village_id),d=>row(d.name,d.overdue_days+' days overdue · '+money(d.due_p),button(escape(d.number),'invoice:'+d.invoice_id)),'No outstanding balances')),'No village balances'))
+  const held=card('Billing Held',list(stock.disputed_segments,s=>fold(escape(s.ticket)+' · disputed',
+    row(s.note,Number(s.acres)+' acres')+form('accept:'+s.id,field('Acknowledgement','note')+check('Confirm area difference','variance'),'Accept work')),'No disputed work'))
+  const downloads = '<div class="actions">'+
+    (invoices.length ? button('All invoices CSV','csv:invoices') : '<small>CSV available after your first invoice.</small>')+
+    (dues.length ? button('Balances CSV · '+report.to,'csv:dues') : '')+
+    button('Download report PDF','report')+'</div>'
+  return downloads+fields(field('From (IST)','from','date',report.from)+field('Through (IST)','to','date',report.to))+stats+
+    columns(card('Payment Recording','<div class="invoice-picker">'+selector+'</div>'+receipt),'<div class="stack ledger">'+balances+held+'</div>')
+}
+async function load(key,query,date){
+  const items=async path=>(await api(path)).items
+  const board=()=>api('dispatch?day='+encodeURIComponent(date))
+  if(key==='desk'){
+    const [requests,farmers,villages]=await Promise.all(['requests','farmers','villages'].map(items))
+    return {requests,farmers,villages}
+  }
+  if(key==='dispatch'){
+    const [schedule,recovery]=await Promise.all([board(),api('recovery')])
+    return {board:schedule,recovery}
+  }
+  if(key==='jobs'){
+    const jobs=query.has('operator')?await items('jobs?operator_id='+encodeURIComponent(query.get('operator'))+'&day='+encodeURIComponent(date)):[]
+    return {board:await board(),jobs}
+  }
+  if(key==='store') return {stock:await api('store'),farmers:await items('farmers')}
+  const from=encodeURIComponent(query.get('from')||date.slice(0,8)+'01')
+  const to=encodeURIComponent(query.get('to')||date)
+  const [report,invoices,dues,stock,invoice]=await Promise.all([
+    api('reports/owner?from='+from+'&to='+to),items('invoices'),items('reports/dues?as_of='+to),api('store'),
+    query.has('invoice')?api('invoices/'+Number(query.get('invoice'))):null])
+  return {report,invoices,dues,stock,invoice}
+}
+async function render(message=''){
+  const current=++version
+  const [key,search]=location.hash.slice(1).split('?')
+  page=Object.hasOwn(pages,key)?key:'desk'
+  params=new URLSearchParams(search)
+  day=params.get('day')||india(new Date()).slice(0,10)
+  document.title=pages[page][1]+' · Dharti Ops'
+  $('h1').innerHTML=icon(page)+escape(pages[page][1])
+  $('header p').textContent=pages[page][2]
+  $('nav').innerHTML=Object.entries(pages).map(([id,[short,title]])=>
+    `<a href="#${id}" ${id===page?'aria-current="page"':''}>${icon(id)}<span>${title.split(' —')[0]}</span><b>${short}</b></a>`).join('')
+  $('.actions').innerHTML=button('↻ Refresh','refresh')+(page==='desk'?link('dispatch','Open dispatch')+button('+ New ticket','new',true):page==='dispatch'?link('desk','New booking'):'')
+  $('#notice').textContent=message
+  main.innerHTML='<article role="status">Loading…</article>'
+  try{
+    const result=await load(page,params,day)
+    if(current!==version)return
+    data=result
+    main.innerHTML={desk,dispatch,jobs,store,billing}[page](data)
+    if(page==='desk'){
+      plots()
+      agreement()
+    }
+  }catch(error){
+    if(current===version) main.innerHTML=card('Unable to load '+pages[page][0],`<p role="alert">${escape(error.message)}</p>`+button('Retry','refresh'))
+  }
+}
+function filter(input){
+  const query=input.value.trim().toLowerCase()
+  if(input.name==='search'){
+    const matches=data.farmers.filter(f=>[f.name,f.phone,...f.fields.map(plot=>plot.label)].some(v=>v.toLowerCase().includes(query)))
+    $('#matches').innerHTML=query?list(matches,f=>row(f.name,f.village_name+' · '+f.phone,button('Select','farmer:'+f.id)),'No matching farmer'):''
+  }
+  if(input.name==='serial'){
+    const tool=data.stock.tools.find(t=>t.code.toLowerCase()===query)
+    $('#serial').innerHTML=query?badge(tool?(tool.available?'Available':tool.condition==='READY'?'On loan':tool.condition):'Serial not found',!tool?.available):''
+  }
+}
+main.oninput=event=>{
+  const input=event.target
+  if (['name','pin','district'].includes(input.name)) input.form?.querySelector('.preview')?.replaceChildren()
+  filter(input)
+}
+function navigate(name,value){
+  if(value)params.set(name,value)
+  else params.delete(name)
+  location.hash=page+'?'+params
+}
+main.onchange=({target})=>{
+  const {name,value}=target
+  if(['operator','invoice','day','from','to'].includes(name)) navigate(name,value)
+  if(name==='farmer_id'&&target.form.dataset.action==='book')plots()
+  if(target.form?.dataset.action==='book')agreement()
+  if(name==='method')$('#reference').innerHTML=value==='UPI'?field('Manually verified UPI UTR · 12 digits','reference','text','','required pattern="[0-9]{12}" inputmode="numeric"'):''
+  if(name==='photo')delete target.form.dataset.photo
+}
+document.addEventListener('click',event=>{
+  const action=event.target.closest('button[data-action]')?.dataset.action
+  if(!action)return
+  const [kind,id]=action.split(':')
+  if(kind==='refresh')render()
+  if(kind==='setup'){
+    const panel=$('#setup-'+id)
+    const opening=panel.hidden
+    const prerequisite = id!=='village' && !data.villages.length ? 'village'
+      : id==='field' && !data.farmers.length ? 'farmer' : ''
+    if(prerequisite){
+      $('#notice').textContent='First add a '+prerequisite+'.'
+      const step=$('[aria-controls="setup-'+prerequisite+'"]')
+      if(step.getAttribute('aria-expanded')==='false')step.click()
+      else $('#setup-'+prerequisite+' input').focus()
+      return
+    }
+    for(const step of main.querySelectorAll('.setup [aria-controls]')){
+      const target=document.getElementById(step.getAttribute('aria-controls'))
+      target.hidden=target!==panel || !opening
+      step.setAttribute('aria-expanded',String(!target.hidden))
+    }
+    if(opening)panel.querySelector('input, select').focus()
+  }
+  if(kind==='showMap')showMap(event.target.closest('form'))
+  if(kind==='csv'){
+    exportRecords(id,data)
+    $('#notice').textContent='CSV download started.'
+  }
+  if(kind==='print')window.print()
+  if(kind==='report'||kind==='receipt'){
+    try {
+      saveReport(kind,data,money,time)
+      $('#notice').textContent='PDF download started.'
+    } catch {
+      $('#notice').textContent='Could not create the PDF. Refresh and try again.'
+    }
+  }
+  if(kind==='invoice')navigate('invoice',id)
+  if(['use','new','farmer'].includes(kind)){
+    const booking=$('form[data-action=book]')
+    if(!booking)return
+    if(kind==='new' && !data.farmers.some(f=>f.fields.length)){
+      const step=$('.setup .primary')
+      if(step.getAttribute('aria-expanded')==='false')step.click()
+      else document.getElementById(step.getAttribute('aria-controls')).querySelector('input, select').focus()
+      return
+    }
+    if(kind==='farmer') booking.elements.farmer_id.value=id
+    else booking.elements.request.value=id||'new'
+    plots()
+    agreement()
+    booking.elements.farmer_id.focus()
+  }
+})
+
+
+function review(title, content, action){
+  const dialog=document.createElement('dialog')
+  dialog.setAttribute('aria-labelledby','review-title')
+  dialog.innerHTML=`<form method="dialog"><h2 id="review-title">${title}</h2>${content}
+    <div class="actions"><button value="cancel">Cancel</button>
+    <button class="primary" value="ok">${action}</button></div></form>`
+  document.body.append(dialog)
+  return new Promise(resolve=>{
+    dialog.onclose=()=>{
+      resolve(dialog.returnValue==='ok')
+      dialog.remove()
+    }
+    dialog.showModal()
+  })
+}
+
+async function submit(formNode){
+  const [kind,id]=formNode.dataset.action.split(':')
+  const values=Object.fromEntries(new FormData(formNode))
+  const state=formNode.dataset
+  const retryKey=()=>state.key ||= crypto.randomUUID()
+  switch(kind){
+    case 'call':
+      selectedRequest=(await api('requests',{...values,batch_key:retryKey()})).id
+      return 'Request logged.'
+    case 'village':{
+      const location=locationValues(formNode)
+      const village=await api('villages',{name:values.name,zone:values.zone,factor:values.factor||null,...location})
+      selectedVillage=village.id
+      return 'Village saved. Next, add a farmer.'
+    }
+    case 'location':
+      await api('villages/'+id+'/location',locationValues(formNode),'PUT')
+      return 'Village location saved.'
+    case 'farmer':
+      selectedFarmer=(await api('farmers',{...values,village_id:Number(values.village_id)})).id
+      return 'Farmer saved. Add a field for booking.'
+    case 'field':
+      selectedFarmer=Number(values.farmer_id)
+      await api('fields',{...values,farmer_id:selectedFarmer,village_id:Number(values.village_id)})
+      return 'Field saved.'
+    case 'book':{
+      const farmer=data.farmers.find(f=>f.id===Number(values.farmer_id))
+      let request=values.request
+      if(values.end<=values.start)throw Error('Choose an end time after the start.')
+      if(request==='new'){
+        const call=await api('requests',{source:'CALL',phone:farmer.phone,batch_key:retryKey()})
+        request=call.id
+      }
+      const result=await api('requests/'+request+'/bookings',{rows:[{
+        farmer_id:farmer.id,field_id:Number(values.field_id),service:values.service,
+        window_start_at:stamp(values.start),window_end_at:stamp(values.end)
+      }]})
+      selectedRequest=''
+      return result.items[0].ticket+' queued. Assign a slot on Dispatch.'
+    }
+    case 'operator':
+      await api('operators',{name:values.name,code:values.code,home_zone:values.home_zone,wage_hour_p:paise(values.wage)})
+      return 'Operator registered.'
+    case 'asset':
+      await api('assets',values)
+      return 'Equipment registered.'
+    case 'preview':
+    case 'delay':{
+      const delay=kind==='delay'
+      const input=delay?{assignment_ids:[Number(id)],window_start_at:stamp(values.start),window_end_at:stamp(values.end)}:
+        {booking_ids:[Number(id)],minutes:Number(values.minutes),earliest_at:stamp(values.earliest_at)}
+      const path=delay?'dispatch/rain':'dispatch/preview'
+      const preview=await api(path,input)
+      const slot=preview.proposals?.[0]
+      if(!delay&&!slot)throw Error(preview.waiting[0]?.reason||'No crew available.')
+      const summary=delay
+        ? row('New window',time(input.window_start_at)+' – '+time(input.window_end_at)+' IST')
+        : row('Machine & crew',slot.allocation_reason)+row('Suggested window',time(slot.start_at)+' – '+time(slot.end_at)+' IST')
+      if(!await review(delay?'Release reservation?':'Slot Preview & Confirmation',summary,delay?'Release and requeue':'Confirm slot'))return
+      const body={...input,preview_token:preview.preview_token}
+      if(!delay)body.proposals=preview.proposals
+      await api(delay?path:'dispatch/confirm',body)
+      return delay?'Reservation released. Ticket requeued.':'Slot confirmed. View the assignment in Jobs.'
+    }
+    case 'start':
+      await api('assignments/'+id+'/start',values)
+      return 'Job started.'
+    case 'diesel':
+      await api('segments/'+id+'/diesel',{liters:values.liters,cost_p:paise(values.cost),entry_key:retryKey()})
+      return 'Diesel recorded.'
+    case 'finish':{
+      const {issue,photo,variance,...work}=values
+      const breakdown=issue.trim()
+      if(photo.size>5*1024*1024)throw Error('Choose a photo smaller than 5 MiB.')
+      if(!photo.size&&!breakdown)throw Error('Attach a photo before finishing.')
+      if(breakdown&&!await review('Pause work?',row('Breakdown',breakdown),'Report breakdown'))return
+      if(photo.size&&!state.photo){
+        const upload=new FormData()
+        upload.append('photo',photo)
+        state.photo=(await api('media',upload)).photo_id
+      }
+      if(state.photo)work.photo_id=Number(state.photo)
+      if(breakdown)work.issue=breakdown
+      const result=await api('segments/'+id+(breakdown?'/breakdown':'/finish'),{
+        ...work,stuck_min:Number(work.stuck_min),variance_confirmed:Boolean(variance)
+      })
+      return breakdown?'Breakdown saved. Booking paused.':result.invoice_id?'Work completed. Invoice #'+result.invoice_id+' created.':'Work recorded. Billing held for review.'
+    }
+    case 'checkout':{
+      const tool=data.stock.tools.find(t=>t.code.toLowerCase()===values.serial.trim().toLowerCase())
+      if(!tool?.available)throw Error('Enter an available pump or sprayer serial.')
+      await api('rentals',{tool_id:tool.id,farmer_id:Number(values.farmer_id),out_condition:values.out_condition,deposit_p:100000,due_at:stamp(values.due_at)})
+      return 'Tool checked out. Deposit held separately.'
+    }
+    case 'return':{
+      const result=await api('rentals/'+id+'/return',{in_condition:values.in_condition,damaged:Boolean(values.damaged),damage_p:paise(values.damage)})
+      return 'Deposit refund '+money(result.refund_p)+' · Late fee '+money(result.late_fee_p)+' · Total hire '+money(result.total_p)
+    }
+    case 'maintenance':
+      await api('repairs',{asset_id:Number(values.asset_id),issue:values.issue})
+      return 'Repair opened.'
+    case 'repair':
+      await api('repairs/'+id+'/resolve',{cost_p:paise(values.cost),next_service:values.next_service||undefined})
+      return 'Repair resolved.'
+    case 'accept':{
+      const result=await api('segments/'+id+'/accept',{note:values.note,variance_confirmed:Boolean(values.variance)})
+      return 'Work accepted. Booking '+result.status.toLowerCase()+'.'
+    }
+    case 'pay':
+      await api('invoices/'+id+'/payments',{amount_p:paise(values.amount),method:values.method,reference:values.reference,payment_key:retryKey()})
+      return 'Payment recorded. Receipt ready.'
+  }
+}
+main.onsubmit=async event=>{
+  event.preventDefault()
+  const node=event.target
+  const current=version
+  const button=node.querySelector('button')
+  if(button.disabled)return
+  node.querySelector('.error')?.remove()
+  const label=button.textContent
+  button.disabled=true
+  button.textContent='Working…'
+  try{
+    const message=await submit(node)
+    if(message&&version===current){
+      window.scrollTo(0,0)
+      await render(message)
+    }
+  }catch(error){
+    const alert=document.createElement('div')
+    alert.className='error'
+    alert.role='alert'
+    alert.textContent=error.message
+    button.before(alert)
+  }finally{
+    button.disabled=false
+    button.textContent=label
+  }
+}
+window.onhashchange=()=>{
+  $('dialog')?.close()
+  window.scrollTo(0,0)
+  render()
+}
+render()

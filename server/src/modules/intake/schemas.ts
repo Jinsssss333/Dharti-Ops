@@ -15,11 +15,22 @@ export const requestInput = z.object({
   batch_key: label.optional(),
 })
 
+const locationFields = {
+  district: label.nullish(),
+  latitude: z.number().min(-90).max(90).nullish(),
+  longitude: z.number().min(-180).max(180).nullish(),
+}
+function pairedPin(value: { latitude?: number | null; longitude?: number | null }) {
+  return (value.latitude == null) === (value.longitude == null)
+}
+const pinError = 'Provide both latitude and longitude.'
+export const villageLocation = z.strictObject(locationFields).refine(pairedPin, pinError)
 export const villageInput = z.strictObject({
+  ...locationFields,
   name: label,
   zone,
   factor: z.string().regex(/^\d{1,4}(\.\d{1,8})?$/).refine((value) => Number(value) > 0).nullish(),
-})
+}).refine(pairedPin, pinError)
 
 export const farmerInput = z.object({ name: label, phone, village_id: id })
 export const fieldInput = z.object({

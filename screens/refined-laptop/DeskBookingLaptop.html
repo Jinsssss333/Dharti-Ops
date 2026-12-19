@@ -1,0 +1,443 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Desk &amp; Booking (Refined · Laptop) · Dharti Ops</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="46c44d90284c8201===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#164223',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#2E5A38',
+        'on-primary-container': '#9FD0A5',
+        'secondary': '#80552C',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#FEC391',
+        'on-secondary-container': '#794E26',
+        'tertiary': '#214127',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#38583D',
+        'on-tertiary-container': '#A8CDAA',
+        'error': '#B4271F',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD5',
+        'on-error-container': '#910809',
+        'warning': '#9B4500',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFDBCA',
+        'on-warning-container': '#331200',
+        'success': '#136D34',
+        'on-success': '#FFFFFF',
+        'success-container': '#A0F6AD',
+        'on-success-container': '#00210A',
+        'info': '#00658B',
+        'on-info': '#FFFFFF',
+        'info-container': '#C5E7FF',
+        'on-info-container': '#001E2D',
+        'background': '#FFF8F0',
+        'on-background': '#1E1B15',
+        'surface': '#FFF8F0',
+        'surface-dim': '#E0D9CE',
+        'surface-bright': '#FFF8F0',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#FAF3E7',
+        'surface-container': '#F4EDE2',
+        'surface-container-high': '#EFE7DC',
+        'surface-container-highest': '#E9E1D7',
+        'on-surface': '#1E1B15',
+        'surface-variant': '#DDE5DA',
+        'on-surface-variant': '#414941',
+        'outline': '#727970',
+        'outline-variant': '#C1C9BE',
+        'inverse-surface': '#333029',
+        'inverse-on-surface': '#F7F0E5',
+        'inverse-primary': '#A2D2A7',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Archivo"', 'sans-serif'],
+        'headline': ['"Archivo"', 'sans-serif'],
+        'title': ['"Reddit Sans"', 'sans-serif'],
+        'body': ['"Reddit Sans"', 'sans-serif'],
+        'label': ['"Reddit Sans"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Reddit+Sans:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <!-- Separate Prototype State Bar (outside product navigation) -->
+  <div class="bg-surface-container-highest border-b border-outline-variant px-gutter-xl py-gutter-xs flex flex-wrap items-center justify-between gap-gutter-sm">
+    <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Prototype State Preview</span>
+    <div class="flex flex-wrap items-center gap-gutter-xs" role="tablist" aria-label="Prototype State">
+      <button type="button" role="tab" aria-selected="true" onclick="setState(&#39;empty&#39;)" id="st-empty" class="px-gutter-sm py-gutter-xs rounded-sm bg-primary text-on-primary text-label-sm font-label focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Empty &amp; Ready</button>
+      <button type="button" role="tab" aria-selected="false" onclick="setState(&#39;loading&#39;)" id="st-loading" class="px-gutter-sm py-gutter-xs rounded-sm text-on-surface hover:bg-surface-container text-label-sm font-label focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Loading</button>
+      <button type="button" role="tab" aria-selected="false" onclick="setState(&#39;nomatch&#39;)" id="st-nomatch" class="px-gutter-sm py-gutter-xs rounded-sm text-on-surface hover:bg-surface-container text-label-sm font-label focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">No Match / Load Error</button>
+      <button type="button" role="tab" aria-selected="false" onclick="setState(&#39;validation&#39;)" id="st-validation" class="px-gutter-sm py-gutter-xs rounded-sm text-on-surface hover:bg-surface-container text-label-sm font-label focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Validation Error</button>
+      <button type="button" role="tab" aria-selected="false" onclick="setState(&#39;success&#39;)" id="st-success" class="px-gutter-sm py-gutter-xs rounded-sm text-on-surface hover:bg-surface-container text-label-sm font-label focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Ticket Queued</button>
+    </div>
+  </div>
+
+  <div class="min-h-screen flex flex-col lg:flex-row">
+    <!-- Consistent ERP Left Navigation -->
+    <aside class="w-full lg:w-[240px] shrink-0 bg-surface-container-low border-b lg:border-b-0 lg:border-r border-outline-variant lg:min-h-screen flex flex-col justify-between p-gutter-lg gap-gutter-xl">
+      <div class="flex flex-col gap-gutter-xl">
+        <div class="flex items-center gap-gutter-md px-gutter-sm pt-gutter-xs">
+          <div class="w-[36px] h-[36px] rounded bg-primary text-on-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">agriculture</span>
+          </div>
+          <div>
+            <div class="font-headline text-title-md text-on-surface">Dharti Ops</div>
+            <div class="font-label text-label-sm text-on-surface-variant">Cluster Operations</div>
+          </div>
+        </div>
+
+        <nav aria-label="Primary" class="flex flex-row lg:flex-col gap-gutter-xs overflow-x-auto">
+          <a href="./DeskBookingLaptop.html" aria-current="page" class="flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-primary text-on-primary shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">inbox</span>
+              <span class="font-label text-label-lg">Desk &amp; Booking</span>
+            </span>
+            <span class="inline-flex items-center justify-center min-w-6 h-6 px-gutter-xs rounded-full bg-secondary text-on-secondary text-label-sm font-label tabular-nums">0</span>
+          </a>
+          <a href="./DispatchBoardLaptop.html" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-on-surface hover:bg-surface-container shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">calendar_clock</span>
+            <span class="font-label text-label-lg">Dispatch Board</span>
+          </a>
+          <a href="./OperatorJobsLaptop.html" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-on-surface hover:bg-surface-container shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">engineering</span>
+            <span class="font-label text-label-lg">Field Operator</span>
+          </a>
+          <a href="./StoreMechanicLaptop.html" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-on-surface hover:bg-surface-container shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">handyman</span>
+            <span class="font-label text-label-lg">Store &amp; Mechanic</span>
+          </a>
+          <a href="./BillingOwnerLaptop.html" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-on-surface hover:bg-surface-container shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">receipt_long</span>
+            <span class="font-label text-label-lg">Billing &amp; Owner</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="hidden lg:flex flex-col gap-gutter-sm pt-gutter-lg border-t border-outline-variant">
+        <a href="../refined-phone/DeskBookingPhone.html" class="flex items-center justify-between px-gutter-md py-gutter-sm rounded bg-surface-container-lowest border border-outline-variant hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+          <span class="flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">smartphone</span>
+            <span class="font-label text-label-md text-on-surface">Phone View</span>
+          </span>
+          <span class="material-symbols-outlined text-[16px] text-on-surface-variant" aria-hidden="true">open_in_new</span>
+        </a>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="bg-surface border-b border-outline-variant px-gutter-xl py-gutter-lg flex flex-wrap items-center justify-between gap-gutter-lg">
+        <div>
+          <h1 class="font-headline text-headline-lg text-on-surface">Desk &amp; Booking</h1>
+          <p class="text-body-md text-on-surface-variant">Log missed calls, verify village &amp; survey plots, and queue service tickets.</p>
+        </div>
+        <div class="flex items-center gap-gutter-sm">
+          <a href="./DispatchBoardLaptop.html" class="min-h-[40px] px-gutter-md rounded bg-surface-container-lowest border border-outline-variant text-on-surface text-label-md font-label inline-flex items-center gap-gutter-xs hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">calendar_clock</span>
+            Open Dispatch
+          </a>
+          <button type="button" onclick="document.getElementById(&#39;inp-farmer&#39;).focus()" class="min-h-[40px] px-gutter-md rounded bg-primary text-on-primary text-label-md font-label inline-flex items-center gap-gutter-xs hover:bg-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+            New Ticket
+          </button>
+        </div>
+      </header>
+
+      <main class="flex-1 p-gutter-xl max-w-[1440px] w-full grid grid-cols-1 xl:grid-cols-12 gap-gutter-xl items-start">
+        <!-- Left Column (5 cols): Inbox & Farmer Search -->
+        <section class="xl:col-span-5 flex flex-col gap-gutter-xl">
+          <!-- Actionable Inbox -->
+          <article class="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+            <header class="flex items-center justify-between gap-gutter-md">
+              <div>
+                <h2 class="font-title text-title-lg text-on-surface">Actionable Inbox</h2>
+                <p class="font-label text-label-md text-on-surface-variant">Missed calls &amp; desk requests</p>
+              </div>
+              <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-surface-container-high text-on-surface text-label-sm font-label tabular-nums">
+                <span class="material-symbols-outlined text-[14px]" aria-hidden="true">inbox</span>
+                0 Open
+              </span>
+            </header>
+
+            <div id="inbox-empty" class="p-gutter-lg rounded bg-surface-container-low border border-dashed border-outline-variant text-center flex flex-col items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[28px] text-on-surface-variant" aria-hidden="true">inbox</span>
+              <div class="font-title text-title-md text-on-surface">No missed calls or requests</div>
+              <p class="text-body-md text-on-surface-variant max-w-xs">Incoming missed calls and desk requests will appear here for callback or booking.</p>
+              <button type="button" onclick="document.getElementById(&#39;inp-farmer&#39;).focus()" class="min-h-[40px] px-gutter-md rounded bg-surface-container-lowest border border-outline-variant text-primary text-label-md font-label hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Log Manual Booking</button>
+            </div>
+
+            <div id="inbox-loading" hidden class="flex flex-col gap-gutter-sm" aria-busy="true" aria-label="Loading inbox">
+              <div class="p-gutter-md rounded bg-surface-container-low border border-outline-variant flex flex-col gap-gutter-xs">
+                <div class="h-4 w-1/2 rounded bg-surface-container-highest"></div>
+                <div class="h-3 w-3/4 rounded bg-surface-container-high"></div>
+              </div>
+            </div>
+
+            <div id="inbox-error" hidden role="alert" class="p-gutter-lg rounded bg-error-container text-on-error-container border border-error text-center flex flex-col items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[28px]" aria-hidden="true">cloud_off</span>
+              <div class="font-title text-title-md">Unable to load call log</div>
+              <p class="text-body-md max-w-xs">Check connection or retry loading missed calls. Manual booking remains available.</p>
+              <button type="button" onclick="setState(&#39;empty&#39;)" class="min-h-[40px] px-gutter-md rounded bg-error text-on-error text-label-md font-label focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Retry Load</button>
+            </div>
+          </article>
+
+          <!-- Farmer & Field Search -->
+          <article class="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+            <header>
+              <h2 class="font-title text-title-lg text-on-surface">Farmer &amp; Field Search</h2>
+              <p class="font-label text-label-md text-on-surface-variant">Verify village and survey plot before booking</p>
+            </header>
+
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-on-surface">Search Farmer, Phone, or Survey No. <span class="text-on-surface-variant">(Optional)</span></span>
+              <span class="font-label text-label-sm text-on-surface-variant">Format: 10-digit phone or survey no. (e.g. 42/A)</span>
+              <div class="relative flex items-center">
+                <span class="material-symbols-outlined absolute left-3 text-[20px] text-on-surface-variant pointer-events-none" aria-hidden="true">search</span>
+                <input id="inp-search" type="search" placeholder="e.g. 42/A" class="w-full min-h-[44px] pl-10 pr-gutter-md rounded bg-surface-container-lowest border border-outline-variant text-body-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+              </div>
+            </label>
+
+            <div id="search-empty" class="p-gutter-lg rounded bg-surface-container-low border border-dashed border-outline-variant text-center flex flex-col items-center gap-gutter-xs">
+              <div class="font-title text-title-md text-on-surface">No farmer selected</div>
+              <p class="text-body-md text-on-surface-variant">Search above to verify village and survey plot before booking.</p>
+            </div>
+
+            <div id="search-loading" hidden class="p-gutter-md rounded bg-surface-container-low border border-outline-variant flex items-center justify-between gap-gutter-md" aria-busy="true">
+              <div class="h-4 w-1/2 rounded bg-surface-container-highest"></div>
+              <span class="font-label text-label-sm text-on-surface-variant">Searching…</span>
+            </div>
+
+            <div id="search-nomatch" hidden class="p-gutter-lg rounded bg-surface-container-low border border-outline-variant text-center flex flex-col items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[28px] text-on-surface-variant" aria-hidden="true">search_off</span>
+              <div class="font-title text-title-md text-on-surface">No matching farmer or survey plot</div>
+              <p class="text-body-md text-on-surface-variant">Check the survey number or clear the search filter.</p>
+              <button type="button" onclick="document.getElementById(&#39;inp-search&#39;).value=&#39;&#39;; setState(&#39;empty&#39;)" class="min-h-[40px] px-gutter-md rounded bg-surface-container-lowest border border-outline-variant text-primary text-label-md font-label focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Clear Filter</button>
+            </div>
+          </article>
+        </section>
+
+        <!-- Right Column (7 cols): Booking Form & Ticket Ledger -->
+        <section class="xl:col-span-7 flex flex-col gap-gutter-xl">
+          <article class="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-xl flex flex-col gap-gutter-lg">
+            <header class="flex flex-wrap items-center justify-between gap-gutter-md pb-gutter-md border-b border-outline-variant">
+              <div>
+                <h2 class="font-headline text-headline-md text-on-surface">Create Booking Ticket</h2>
+                <p class="text-body-md text-on-surface-variant">New tickets enter the FIFO queue; slots are confirmed on Dispatch.</p>
+              </div>
+              <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-info-container text-on-info-container text-label-sm font-label">
+                <span class="material-symbols-outlined text-[14px]" aria-hidden="true">schedule</span>
+                On Save: Queued (No Slot)
+              </span>
+            </header>
+
+            <div id="form-error" hidden role="alert" class="p-gutter-md rounded bg-error-container text-on-error-container border border-error flex items-start gap-gutter-sm">
+              <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">error</span>
+              <div>
+                <div class="font-title text-title-md">Cannot log ticket — 2 fields need attention</div>
+                <div class="text-body-md">Verify the farmer&#39;s village and enter an area greater than 0.0 acres. Entered values are preserved.</div>
+              </div>
+            </div>
+
+            <div id="form-success" hidden role="status" class="p-gutter-md rounded bg-info-container text-on-info-container border border-outline-variant flex flex-wrap items-center justify-between gap-gutter-md">
+              <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">confirmation_number</span>
+                <div>
+                  <div class="font-title text-title-md">Ticket Logged as Queued (No Slot Yet)</div>
+                  <div class="text-body-md">Added to FIFO queue. Assign a machine and window on Dispatch Board.</div>
+                </div>
+              </div>
+              <a href="./DispatchBoardLaptop.html" class="min-h-[40px] px-gutter-md rounded bg-primary text-on-primary text-label-md font-label inline-flex items-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Assign on Dispatch</a>
+            </div>
+
+            <form class="flex flex-col gap-gutter-xl" onsubmit="event.preventDefault(); setState(&#39;validation&#39;);">
+              <fieldset class="grid grid-cols-1 md:grid-cols-2 gap-gutter-lg">
+                <legend class="font-label text-label-md text-on-surface-variant pb-gutter-sm">1. Farmer &amp; Field Verification</legend>
+                <label class="flex flex-col gap-gutter-xs">
+                  <span class="font-label text-label-lg text-on-surface">Farmer <span class="text-on-surface-variant">(Required)</span></span>
+                  <span class="font-label text-label-sm text-on-surface-variant">Select from verified cluster registry</span>
+                  <input id="inp-farmer" type="text" required placeholder="Select verified farmer" class="w-full min-h-[44px] px-gutter-md rounded bg-surface-container-lowest border border-outline-variant text-body-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+                </label>
+                <label class="flex flex-col gap-gutter-xs">
+                  <span class="font-label text-label-lg text-on-surface">Village &amp; Survey Verification <span class="text-on-surface-variant">(Required)</span></span>
+                  <span class="font-label text-label-sm text-on-surface-variant">Format: Village name + Survey No.</span>
+                  <input id="inp-village" type="text" required aria-describedby="err-village" placeholder="Unverified — select village" class="w-full min-h-[44px] px-gutter-md rounded bg-surface-container-lowest border border-outline-variant text-body-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+                  <span id="err-village" hidden role="alert" class="font-label text-label-md text-error flex items-center gap-gutter-xs">
+                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">error</span>
+                    Village verification is required before booking.
+                  </span>
+                </label>
+              </fieldset>
+
+              <fieldset class="grid grid-cols-1 md:grid-cols-2 gap-gutter-lg pt-gutter-md border-t border-outline-variant">
+                <legend class="font-label text-label-md text-on-surface-variant pb-gutter-sm">2. Service &amp; Requested Window</legend>
+                <label class="flex flex-col gap-gutter-xs">
+                  <span class="font-label text-label-lg text-on-surface">Service <span class="text-on-surface-variant">(Required)</span></span>
+                  <select required class="w-full min-h-[44px] px-gutter-md rounded bg-surface-container-lowest border border-outline-variant text-body-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+                    <option value>Select service…</option>
+                    <option>Rotavator</option>
+                    <option>Deep Ploughing</option>
+                    <option>Seed Drill</option>
+                    <option>Laser Leveling</option>
+                  </select>
+                </label>
+                <label class="flex flex-col gap-gutter-xs">
+                  <span class="font-label text-label-lg text-on-surface">Requested Window <span class="text-on-surface-variant">(Required)</span></span>
+                  <select required class="w-full min-h-[44px] px-gutter-md rounded bg-surface-container-lowest border border-outline-variant text-body-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+                    <option value>Select window…</option>
+                    <option>Morning Window</option>
+                    <option>Afternoon Window</option>
+                  </select>
+                </label>
+              </fieldset>
+
+              <fieldset class="grid grid-cols-1 md:grid-cols-2 gap-gutter-lg pt-gutter-md border-t border-outline-variant">
+                <legend class="font-label text-label-md text-on-surface-variant pb-gutter-sm">3. Area &amp; Agreed Rate</legend>
+                <label class="flex flex-col gap-gutter-xs">
+                  <span class="font-label text-label-lg text-on-surface">Area (acres) <span class="text-on-surface-variant">(Required)</span></span>
+                  <span class="font-label text-label-sm text-on-surface-variant">Format: decimal acres, e.g. 1.5</span>
+                  <input id="inp-area" type="number" step="0.1" min="0.1" required aria-describedby="err-area" placeholder="0.0" class="w-full min-h-[44px] px-gutter-md rounded bg-surface-container-lowest border border-outline-variant text-body-md font-mono tabular-nums focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+                  <span id="err-area" hidden role="alert" class="font-label text-label-md text-error flex items-center gap-gutter-xs">
+                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">error</span>
+                    Enter an area greater than 0.0 acres.
+                  </span>
+                </label>
+                <label class="flex flex-col gap-gutter-xs">
+                  <span class="font-label text-label-lg text-on-surface">Agreed Rate (₹ / acre) <span class="text-on-surface-variant">(Required)</span></span>
+                  <span class="font-label text-label-sm text-on-surface-variant">Format: whole ₹ per acre</span>
+                  <input type="number" step="50" min="0" required placeholder="0" class="w-full min-h-[44px] px-gutter-md rounded bg-surface-container-lowest border border-outline-variant text-body-md font-mono tabular-nums focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+                </label>
+              </fieldset>
+
+              <details class="rounded bg-surface-container-low border border-outline-variant p-gutter-md">
+                <summary class="font-label text-label-lg text-on-surface cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Group Booking Option (Optional · 0 / 20 farmer–field pairs)</summary>
+                <div class="pt-gutter-md text-body-md text-on-surface-variant flex flex-wrap items-center justify-between gap-gutter-md">
+                  <span>Add up to 20 verified farmer–field pairs under one cluster request.</span>
+                  <button type="button" class="min-h-[40px] px-gutter-md rounded bg-surface-container-lowest border border-outline-variant text-primary text-label-md font-label focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">+ Add Pair</button>
+                </div>
+              </details>
+
+              <div class="flex flex-wrap items-center justify-between gap-gutter-md pt-gutter-md border-t border-outline-variant">
+                <div class="font-mono text-title-md text-on-surface tabular-nums">Estimated Total: ₹—</div>
+                <div class="flex items-center gap-gutter-sm">
+                  <button type="button" onclick="setState(&#39;empty&#39;)" class="min-h-[44px] px-gutter-md rounded bg-surface-container-lowest border border-outline-variant text-on-surface text-label-md font-label hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Cancel</button>
+                  <button type="button" onclick="setState(&#39;success&#39;)" class="min-h-[44px] px-gutter-lg rounded bg-primary text-on-primary text-label-lg font-label hover:bg-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Log Queued Ticket</button>
+                </div>
+              </div>
+            </form>
+          </article>
+
+          <article class="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+            <header class="flex items-center justify-between">
+              <h2 class="font-title text-title-lg text-on-surface">Recent Tickets — Queued vs. Confirmed</h2>
+              <span class="font-label text-label-md text-on-surface-variant tabular-nums">0 Tickets</span>
+            </header>
+            <div class="p-gutter-lg rounded bg-surface-container-low border border-dashed border-outline-variant text-center text-body-md text-on-surface-variant">
+              No tickets logged in this shift yet. Queued and confirmed tickets will appear here.
+            </div>
+          </article>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    function setState(state) {
+      ['empty', 'loading', 'nomatch', 'validation', 'success'].forEach(s => {
+        const b = document.getElementById('st-' + s);
+        const active = s === state;
+        b.setAttribute('aria-selected', active ? 'true' : 'false');
+        b.className = active
+          ? 'px-gutter-sm py-gutter-xs rounded-sm bg-primary text-on-primary text-label-sm font-label focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+          : 'px-gutter-sm py-gutter-xs rounded-sm text-on-surface hover:bg-surface-container text-label-sm font-label focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+      });
+      document.getElementById('inbox-empty').hidden = state === 'loading' || state === 'nomatch';
+      document.getElementById('inbox-loading').hidden = state !== 'loading';
+      document.getElementById('inbox-error').hidden = state !== 'nomatch';
+      document.getElementById('search-empty').hidden = state === 'loading' || state === 'nomatch';
+      document.getElementById('search-loading').hidden = state !== 'loading';
+      document.getElementById('search-nomatch').hidden = state !== 'nomatch';
+
+      const isVal = state === 'validation';
+      document.getElementById('form-error').hidden = !isVal;
+      document.getElementById('err-village').hidden = !isVal;
+      document.getElementById('err-area').hidden = !isVal;
+      document.getElementById('inp-village').setAttribute('aria-invalid', isVal ? 'true' : 'false');
+      document.getElementById('inp-area').setAttribute('aria-invalid', isVal ? 'true' : 'false');
+      document.getElementById('inp-village').className = isVal
+        ? 'w-full min-h-[44px] px-gutter-md rounded bg-surface-container-lowest border-2 border-error text-body-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+        : 'w-full min-h-[44px] px-gutter-md rounded bg-surface-container-lowest border border-outline-variant text-body-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+      document.getElementById('inp-area').className = isVal
+        ? 'w-full min-h-[44px] px-gutter-md rounded bg-surface-container-lowest border-2 border-error text-body-md font-mono tabular-nums focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+        : 'w-full min-h-[44px] px-gutter-md rounded bg-surface-container-lowest border border-outline-variant text-body-md font-mono tabular-nums focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+      document.getElementById('form-success').hidden = state !== 'success';
+    }
+  </script>
+
+
+</body></html>

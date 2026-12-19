@@ -2,20 +2,31 @@ import type { z } from 'zod'
 import { now } from '../../lib/clock.js'
 import { pool, withTx, type Tx } from '../../lib/db.js'
 import { ApiError } from '../../lib/errors.js'
-import type { BookingInput, fieldInput, farmerInput, requestInput, villageInput } from './schemas.js'
+import type { BookingInput, fieldInput, farmerInput, requestInput, villageInput, villageLocation } from './schemas.js'
 
 export async function listVillages() {
-  const result = await pool.query('SELECT id, name, zone, factor FROM villages ORDER BY name, id')
+  const result = await pool.query('SELECT id, name, zone, factor, district, latitude, longitude FROM villages ORDER BY name, id')
   return result.rows
 }
 
 export async function createVillage(input: z.infer<typeof villageInput>) {
   const result = await pool.query(
-    `INSERT INTO villages (name, zone, factor, created_at) VALUES ($1, $2, $3, $4)
-     ON CONFLICT (name) DO NOTHING RETURNING id, name, zone, factor`,
-    [input.name, input.zone, input.factor, now()],
+    `INSERT INTO villages (name, zone, factor, created_at, district, latitude, longitude)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT (name) DO NOTHING RETURNING id, name, zone, factor, district, latitude, longitude`,
+    [input.name, input.zone, input.factor, now(), input.district, input.latitude, input.longitude],
   )
   if (!result.rowCount) throw new ApiError(409, 'VILLAGE_EXISTS', 'A village with this name already exists.')
+  return result.rows[0]
+}
+
+export async function setVillageLocation(id: number, input: z.infer<typeof villageLocation>) {
+  const result = await pool.query(
+    `UPDATE villages SET district=$2, latitude=$3, longitude=$4 WHERE id=$1
+     RETURNING id, name, zone, factor, district, latitude, longitude`,
+    [id, input.district, input.latitude, input.longitude],
+  )
+  if (!result.rowCount) throw new ApiError(404, 'VILLAGE_NOT_FOUND', 'Village not found.')
   return result.rows[0]
 }
 

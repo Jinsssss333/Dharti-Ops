@@ -21,9 +21,9 @@ afterAll(async () => {
   if (server?.listening) await server[Symbol.asyncDispose]()
 })
 
-async function request(path: string, body?: unknown) {
+async function request(path: string, body?: unknown, method = 'POST') {
   const response = await fetch(baseUrl + path, body === undefined ? undefined : {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   })
   return { status: response.status, body: await response.json() }
 }
@@ -122,4 +122,21 @@ test('field and finance routes share the intake app and migrated schema', async 
   expect(missing.status).toBe(404)
   expect(missing.body).toMatchObject({ code: 'NOT_FOUND', fields: {} })
   expect((await request('/invoices/1/payments', {})).status).toBe(400)
+})
+
+test('village pins use paired coordinates and can be added, corrected or removed', async () => {
+  const village = { name: 'East', zone: 'SAN' }
+  const point = { district: 'Indore', latitude: 22.72, longitude: 75.86 }
+  expect((await request('/villages', { ...village, latitude: 22 })).status).toBe(400)
+  const saved = await request('/villages', { ...village, ...point })
+  expect(saved.status).toBe(201)
+  expect(saved.body).toMatchObject(point)
+  const path = '/villages/' + saved.body.id + '/location'
+  expect((await request(path, { ...point, longitude: 181 }, 'PUT')).status).toBe(400)
+  expect((await request('/villages')).body.items).toEqual([saved.body])
+  const change = await request(path, { ...point, latitude: 0 }, 'PUT')
+  expect(change.body).toMatchObject({ ...village, latitude: 0, longitude: 75.86 })
+  const clear = await request(path, {}, 'PUT')
+  expect(clear.body).toMatchObject({ ...village, latitude: null, longitude: null })
+  await pool.query('DELETE FROM villages WHERE id=$1', [saved.body.id])
 })

@@ -22,8 +22,9 @@ Use these routes and examples to work in parallel. Paths below are relative to `
 | Method and path | Request | Result |
 |---|---|---|
 | GET /health | — | {ok,db,now,mode} with 503 if database unavailable |
-| GET /villages | — | id, name, zone, factor per row |
-| POST /villages | name, zone, factor? | saved village with id. Factor is acres per bigha as a decimal string. |
+| GET /villages | — | id, name, zone, factor, district, latitude, longitude per row |
+| POST /villages | name, zone, factor?, district?, latitude?, longitude? | saved village with id. Factor is acres per bigha as a decimal string. |
+| PUT /villages/:id/location | district?, latitude?, longitude? | Replace location. Supply both coordinates or omit both to clear the pin. |
 | GET /requests | ?state=OPEN or ?id=... | matching requests with a bookings array containing saved ticket IDs, service, status, price and time window |
 | POST /requests | source, phone, transcript?, group_name?, batch_key? | id, state |
 | GET /farmers | ?q=... | farmer rows with village and fields |

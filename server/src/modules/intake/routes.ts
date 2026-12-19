@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { queryId } from '../../lib/validate.js'
 import * as repo from './repo.js'
-import { bookingInput, farmerInput, farmerSearch, fieldInput, requestInput, requestState, villageInput } from './schemas.js'
+import { bookingInput, farmerInput, farmerSearch, fieldInput, requestInput, requestState, villageInput, villageLocation } from './schemas.js'
 import { createBookings } from './service.js'
 
 export const router = Router()
@@ -12,6 +12,10 @@ router.get('/villages', async (_req, res) => {
 
 router.post('/villages', async (req, res) => {
   res.status(201).json(await repo.createVillage(villageInput.parse(req.body)))
+})
+
+router.put('/villages/:id/location', async (req, res) => {
+  res.json(await repo.setVillageLocation(queryId.parse(req.params.id), villageLocation.parse(req.body)))
 })
 
 router.get('/requests', async (req, res) => {
