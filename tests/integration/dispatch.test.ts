@@ -286,6 +286,10 @@ test('tool returns keep damage outside hire revenue and block reuse until repair
     expect((await request('/store')).body.rentals[0].days_overdue).toBe(3)
     const path = '/rentals/' + rental.body.id + '/return'
     const inspection = { in_condition: 'Crack', damaged: true, damage_p: 25000 }
+    const excessive = await request(path, { ...inspection, damage_p: 100001 })
+    expect(excessive.status).toBe(400)
+    expect(excessive.body.fields.damage_p).toBe('Damage deduction cannot exceed the ₹1,000 deposit.')
+    expect((await request('/store')).body.rentals).toHaveLength(1)
     const settlement = await request(path, inspection)
     expect(settlement.body).toMatchObject({
       late_days: 3,
@@ -421,6 +425,7 @@ test('a scheduled service takes the asset out of circulation until the next mete
   expect(service.status).toBe(201)
   const store = await request('/store')
   expect(store.body.service_due).toHaveLength(1)
+  expect(store.body.open_repairs[0].asset_id).toBe(store.body.service_due[0].id)
   expect(store.body.tools[0].available).toBe(false)
   const path = '/repairs/' + service.body.id + '/resolve'
   expect((await request(path, { cost_p: 0, next_service: '19' })).status).toBe(422)

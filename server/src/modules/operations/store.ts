@@ -16,7 +16,7 @@ const checkout = z.strictObject({
 const inspect = z
   .strictObject({
     in_condition: note,
-    damage_p: z.int().min(0).max(100000),
+    damage_p: z.int().min(0).max(100000, 'Damage deduction cannot exceed the ₹1,000 deposit.'),
     damaged: z.boolean(),
   })
   .refine((v) => v.damaged || v.damage_p === 0, 'Damage deductions require a damaged return.')

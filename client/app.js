@@ -273,17 +273,23 @@ function store({stock,farmers}){
     'Checkout & hold deposit')+
     ownerOnly(fold('Register equipment',form('asset',field('Serial / code','code')+select('Type','kind',types)+
       select('Home zone','home_zone',zones)+decimal('Meter','meter','0')+field('Next service meter (optional)','next_service','number','','min="0" step="any"'),'Register asset'))))
-  const repairs=card('Mechanic Bay',list(stock.open_repairs,r=>fold(escape(r.code+' · '+r.issue),
+  const due=new Map(stock.service_due.map(a=>[a.id,a]))
+  const underRepair=new Set(stock.open_repairs.map(r=>r.asset_id))
+  const serviceInfo=a=>'Meter '+Number(a.meter)+' h · Service target '+Number(a.next_service)+' h'
+  const maintenance=stock.service_due.filter(a=>!underRepair.has(a.id))
+  const serviceDue=maintenance.length?card('Scheduled service due',maintenance.map(a=>
+    row(a.code,serviceInfo(a),button('Schedule service','service:'+a.id))).join('')):''
+  const repairs=card('Repairs',list(stock.open_repairs,r=>fold(escape(r.code+' · '+r.issue),
+    (due.has(r.asset_id)?'<p>Service due. '+serviceInfo(due.get(r.asset_id))+'. If serviced, enter the next meter target before resolving.</p>':'')+
     form('repair:'+r.id,cash('Repair cost (₹)','cost')+field('Next service meter (optional)','next_service','number','','min="0" step="any"'),'Resolve repair')),'No units in repair')+
-    fold('Schedule repair',form('maintenance',select('Equipment','asset_id',stock.assets.map(a=>[a.id,a.code]))+field('Issue','issue')+select('Required part (optional)','part_id',stock.parts.map(p=>[p.id,p.code+' · '+p.name])).replace('required',''),'Open repair')),badge(stock.open_repairs.length+' active'))
+    fold('Schedule repair',form('maintenance',select('Equipment','asset_id',stock.assets.map(a=>[a.id,a.code]))+field('Issue','issue')+select('Required part (optional)','part_id',stock.parts.map(p=>[p.id,p.code+' · '+p.name])).replace('required',''),'Open repair')),stock.open_repairs.length?badge(stock.open_repairs.length+' active'):'')
   const returns=card('Overdue Returns & Inspection',list(stock.rentals,r=>fold(escape(r.code+' · '+r.name+' · '+(r.overdue?r.days_overdue+' days overdue':'Due '+time(r.due_at))),
-    form('return:'+r.id,field('Return condition','in_condition')+check('Damaged','damaged')+cash('Damage deduction (₹)','damage',0),'Complete return')),'No tools on loan'))
+    form('return:'+r.id,field('Return condition','in_condition')+check('Damaged','damaged')+field('Damage deduction (₹) · maximum ₹1,000','damage','number',0,'required min="0" max="1000" step="0.01"'),'Complete return')),'No tools on loan'))
   const alerts=[
-    ...stock.service_due.map(a=>button(escape(a.code)+' · service due by '+Number(a.overdue_hours)+' h','service:'+a.id)),
     ...stock.low_stock.map(p=>button(escape(p.name)+' · '+p.on_hand+' left','focus:stock:'+p.id)),
     ...stock.rentals.filter(r=>r.overdue).map(r=>button(escape(r.code)+' · '+r.days_overdue+' days late','focus:return:'+r.id))
   ]
-  return (alerts.length?'<div class="actions radar">'+alerts.join('')+'</div>':'')+columns(checkout+inventory(stock),repairs+returns)
+  return (alerts.length?'<div class="actions radar">'+alerts.join('')+'</div>':'')+columns(checkout+inventory(stock),repairs+serviceDue+returns)
 }
 function ownerFinance(report,stock){
   const code=id=>stock.assets.find(a=>a.id===id)?.code||'#'+id
@@ -396,6 +402,9 @@ function filter(input){
   }
 }
 main.oninput=event=>{
+  if(event.target.name==='damage'){
+    event.target.setCustomValidity(event.target.validity.rangeOverflow?'Damage deduction cannot exceed the ₹1,000 deposit.':'')
+  }
   const input=event.target
   if (['name','pin','district'].includes(input.name)) input.form?.querySelector('.preview')?.replaceChildren()
   if(input.form?.dataset.action==='field'){
@@ -485,7 +494,10 @@ document.addEventListener('click',event=>{
   if(kind==='focus'||kind==='service'){
     const target=main.querySelector('form[data-action="'+(kind==='service'?'maintenance':action.slice(6))+'"]')
     target.closest('details').open=true
-    if(kind==='service')target.elements.asset_id.value=id
+    if(kind==='service'){
+      target.elements.asset_id.value=id
+      if(!target.elements.issue.value)target.elements.issue.value='Scheduled service'
+    }
     target.querySelector('input,select').focus()
   }
   if(kind==='tag'){
