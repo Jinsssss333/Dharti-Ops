@@ -103,7 +103,15 @@ publicAuth.post(['/auth/setup','/auth/login'], async (req,res) => {
 })
 
 export const accounts = Router()
-accounts.get('/auth/me',(req,res) => { res.json(req.user) })
+accounts.get('/auth/me',async ({user},res) => {
+  const notices=await pool.query(`SELECT
+    count(*) FILTER(WHERE q.status='pending' AND q.user_id<>$1 AND
+      ($2='OWNER' OR ($2='ADMIN' AND p.delegable AND u.role NOT IN ('ADMIN','OWNER'))))::int AS pending,
+    max(q.reviewed_at) FILTER(WHERE q.user_id=$1) AS last_review
+    FROM permission_requests q JOIN users u ON u.id=q.user_id JOIN permissions p ON p.code=q.permission
+    WHERE q.status='pending' OR q.user_id=$1`,[user.id,user.role])
+  res.json({...user,...notices.rows[0]})
+})
 accounts.post('/auth/logout',async (req,res) => {
   await pool.query('DELETE FROM sessions WHERE id=$1',[req.sessionId])
   res.clearCookie('dharti',cookie).json({ok:true})
