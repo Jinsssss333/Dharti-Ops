@@ -1,6 +1,6 @@
 # Dharti Ops backend
 
-Dharti Ops manages farm equipment bookings from the first call through crew dispatch, field work, invoicing and payment. The Express API also tracks tool rentals, repairs, parts, instalments and claims. See the [API contracts](docs/04-contracts.md) for all 44 routes.
+Dharti Ops manages farm equipment bookings from the first call through crew dispatch, field work, invoicing and payment. The Express API also tracks tool rentals, repairs, parts, instalments and claims. See the [API contracts](docs/04-contracts.md) for the original workflow and [staff access and upgrades](docs/staff-access.md) for authentication and new routes.
 
 ## Start in Ubuntu WSL
 
@@ -25,6 +25,12 @@ Use `GET /api/health` at `http://127.0.0.1:5000` to check the running server and
 Upgrading an existing installation requires `npm run db:migrate` before restarting. Migration 006 preserves the original area confirmation for finish retries. Migration 007 adds optional village districts and map pins.
 
 The API uses the system clock and returns timestamps with UTC offsets.
+
+## First sign-in
+
+Open [local sign-in](http://127.0.0.1:5000/login) from the host computer. Create the first owner with a real email or phone and a password of at least ten characters. No default staff accounts are installed. Owners can register equipment in Store and operators in Dispatch, then create linked logins in Team. The first-owner route closes after setup. Complete setup before exposing the server through a proxy.
+
+The browser handles the session cookie and the `X-Dharti: 1` write header. See [staff access and upgrades](docs/staff-access.md) before using an API client.
 
 ## Entering the first booking
 

@@ -2,6 +2,8 @@
 
 [Architecture](01-architecture.md) · [Schema and locks](02-database.md) · [Screen walkthrough](03-workflows.md)
 
+**Current branch** — Read [staff access and upgrades](staff-access.md) first. Business routes require authentication. Updated validation rules and role restrictions in that guide take precedence over the original examples below.
+
 Use these routes and examples to work in parallel. Paths below are relative to `/api`. Client helpers add that prefix. All examples are synthetic. JSON uses snake_case. Use integer IDs, integer paise, decimal strings for quantities, ISO timestamps with offsets and explicit enums from the schema. A successful read returns 200, creation 201, and a replay 200 with the original object. Lists return `{items: [...]}`. Detail and mutation responses return the object directly.
 
 ## Error and retry rules
