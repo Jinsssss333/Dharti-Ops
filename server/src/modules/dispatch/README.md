@@ -21,6 +21,8 @@ Use SAN, DEP, MHO, HAT or RAU for zones. Calendar writers acquire the transactio
 
 Send future `assignment_ids`, `window_start_at` and `window_end_at` to `POST /api/dispatch/rain`. Review the assignments and repeat the request with its `preview_token` to release them together. Preview replacement crews separately. For a cancellation before work starts, send a reason to `POST /api/bookings/{id}/cancel`.
 
+After Start returns `CREW_BUSY`, use the same delay endpoint with just the blocked assignment ID and a new window. A missed slot can also be released after its end. Confirmation checks that the slot is still blocked or expired and has no segment. The ticket keeps its queue priority and any earlier work. Refresh the board after a 409, including a retry of an already committed release. Each released assignment gets one delay notice.
+
 For a breakdown, operations must acquire the calendar gate and lock the active and affected booking rows in ascending order before locking resources and assignments. Save the segment, mark the asset BROKEN and insert an OPEN repair referencing that assignment. Call `interruptCrew(tx, assignmentId, repairId)` from `dispatch/service.ts` on the same connection before committing. It returns the released booking IDs. The original assignment and booking must still be ACTIVE at entry.
 
 Read `GET /api/recovery?repair_id=...` to inspect affected tickets and remaining acres. Alternatives use the interrupted slot duration as an estimate. Preview the paused booking with a revised duration before confirming.
