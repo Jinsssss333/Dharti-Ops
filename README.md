@@ -30,15 +30,13 @@ Create the database and copy the environment file on first setup. The API defaul
 
 A queue ticket acknowledges the request. Dispatch confirms the time once it has reserved all three resources.
 
-## Run the integration test
+## Run the integration tests
 
-Prepare a separate local test database. These commands assume the demo environment above is already configured and reachable for the isolation check.
+Create a dedicated test database once. The example environment sets `TEST_DATABASE_URL=postgresql:///dharti_test?host=/var/run/postgresql`. Add this setting to an existing `.env` or supply your own test connection URL.
 
 ```sh
 createdb dharti_test
-PGDATABASE=dharti_test npm run db:migrate
-PGDATABASE=dharti_test npm run db:seed
-TEST_DATABASE_URL='postgresql:///dharti_test?host=/var/run/postgresql' npm test
+npm test
 ```
 
-If your demo uses `DATABASE_URL`, pass a test-specific `DATABASE_URL` to the migration and seed commands in place of `PGDATABASE`. Run the actual test with the demo connection restored and `TEST_DATABASE_URL` pointing to the test database. The suite checks the PostgreSQL health endpoint, duplicate submission handling, group rollback, and repeatable Rain Rush fixtures.
+Both databases must be reachable. The test runner checks their identities before writing and refuses to run if they match. Vitest creates a temporary schema per test file in the test database, runs the real migrations and seeds, and removes that schema afterward. The test user needs permission to create schemas. The API runs on an ephemeral local port with a fixed demo clock.

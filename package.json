@@ -10,11 +10,12 @@
     "start": "node dist/server/src/index.js",
     "db:migrate": "tsx database/migrate.ts",
     "db:seed": "tsx database/seed.ts",
-    "test": "tsx --test tests/integration/*.test.ts"
+    "test": "tsc -p tests/tsconfig.json && vitest run"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
     "tsx": "^4.20.0",
-    "typescript": "^5.9.0"
+    "typescript": "^5.9.0",
+    "vitest": "5.0.5"
   }
 }
