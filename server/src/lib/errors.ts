@@ -7,14 +7,21 @@ export class ApiError extends Error {
     readonly code: string,
     message: string,
     readonly fields: Record<string, string> = {},
+    readonly nextStartAt?: string,
   ) {
     super(message)
   }
 }
 
-export const handleError: ErrorRequestHandler = (error, _req, res, _next) => {
+export const handleError: ErrorRequestHandler = (error, _req, res, next) => {
+  if (res.headersSent) return next(error)
   if (error instanceof ApiError) {
-    res.status(error.status).json({ code: error.code, message: error.message, fields: error.fields })
+    res.status(error.status).json({
+      code: error.code,
+      message: error.message,
+      fields: error.fields,
+      next_start_at: error.nextStartAt,
+    })
     return
   }
   if (error instanceof ZodError) {
@@ -22,7 +29,11 @@ export const handleError: ErrorRequestHandler = (error, _req, res, _next) => {
     res.status(400).json({ code: 'INVALID_INPUT', message: 'Check the submitted values.', fields })
     return
   }
-  if (error.type === 'entity.parse.failed' || error.type === 'entity.too.large') {
+  if (error instanceof URIError && 'status' in error && error.status === 400) {
+    res.status(400).json({ code: 'INVALID_URL', message: 'Check the URL encoding.', fields: {} })
+    return
+  }
+  if (['entity.parse.failed', 'entity.too.large', 'charset.unsupported', 'encoding.unsupported'].includes(error.type)) {
     res.status(error.status).json({ code: 'INVALID_BODY', message: 'The request body could not be read.', fields: {} })
     return
   }

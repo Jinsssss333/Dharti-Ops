@@ -1,7 +1,7 @@
 import { Router } from 'express'
-import { z } from 'zod'
+import { queryId } from '../../lib/validate.js'
 import * as repo from './repo.js'
-import { bookingInput, farmerInput, fieldInput, queryId, requestInput, requestState } from './schemas.js'
+import { bookingInput, farmerInput, farmerSearch, fieldInput, requestInput, requestState } from './schemas.js'
 import { createBookings, listOutbox } from './service.js'
 
 export const router = Router()
@@ -21,7 +21,7 @@ router.post('/requests', async (req, res) => {
 })
 
 router.get('/farmers', async (req, res) => {
-  const search = z.string().trim().max(200).default('').parse(req.query.q)
+  const search = farmerSearch.parse(req.query.q)
   res.json({ items: await repo.listFarmers(search) })
 })
 

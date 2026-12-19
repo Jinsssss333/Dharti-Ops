@@ -1,6 +1,6 @@
 import { once } from 'node:events'
 import type { Server } from 'node:http'
-import { afterAll, beforeAll, expect, test } from 'vitest'
+import { afterAll, beforeAll, expect, test, vi } from 'vitest'
 import { migrate, seed } from '../../database/runner.js'
 import { createApp } from '../../server/src/app.js'
 import { demoStart } from '../../server/src/lib/config.js'
@@ -54,7 +54,70 @@ test('health, seeds and API actions use the same demo clock', async () => {
   expect(open.body.items).toContainEqual(expect.objectContaining({ id: body.id, created_at: health.body.now }))
 })
 
+test('health reports a failed database check with a 503', async () => {
+  const query = vi.spyOn(pool, 'query').mockRejectedValueOnce(new Error('Database unavailable'))
+  try {
+    const response = await request('/health')
+    expect(response.status).toBe(503)
+    expect(response.body).toMatchObject({ ok: false, db: false })
+  } finally {
+    query.mockRestore()
+  }
+})
+
+test('malformed URLs, unsupported encodings and invalid text return client errors', async () => {
+  const malformed = await request('/requests/%XX/bookings', {})
+  expect(malformed.status).toBe(400)
+  expect(malformed.body.code).toBe('INVALID_URL')
+  expect((await request('/farmers?q=%00')).status).toBe(400)
+  const badText = await request('/requests', { source: 'VOICE', phone, transcript: 'a\0b' })
+  expect(badText.status).toBe(400)
+  expect(badText.body.fields.transcript).toBeDefined()
+
+  const unsupported = await fetch(baseUrl + '/requests', {
+    method: 'POST', headers: { 'Content-Type': 'application/json; charset=us-ascii' }, body: '{}',
+  })
+  expect(unsupported.status).toBe(415)
+  expect(await unsupported.json()).toMatchObject({ code: 'INVALID_BODY' })
+})
+
+test('invalid windows and unexpected price fields fail before the booking is saved', async () => {
+  const { body } = await request('/requests', { source: 'CALL', phone })
+  const path = `/requests/${body.id}/bookings`
+  const row = await rotavator()
+  for (const window_start_at of ['0000-01-01T00:00:00Z', '2026-06-19T08:00:00+21:45']) {
+    const invalid = await request(path, { rows: [{ ...row, window_start_at }] })
+    expect(invalid.status).toBe(400)
+    expect(invalid.body.fields['rows.0.window_start_at']).toBeDefined()
+  }
+  expect((await request(path, { rows: [{ ...row, rate_p: 1 }] })).status).toBe(400)
+  expect((await request(path, { rows: [{ ...row, agreed_rate_p: 85000 }] })).status).toBe(422)
+  expect((await request(path, { rows: [{ ...row, window_end_at: row.window_start_at }] })).status).toBe(422)
+  expect((await request(path, { rows: [row, row] })).status).toBe(422)
+  expect((await request(path, { rows: [row] })).status).toBe(201)
+})
+
+test('phone lookup tolerates formatting and the field stores its original bigha conversion', async () => {
+  const { body: { items: villages } } = await request('/villages')
+  const village_id = villages[0].id
+  const contact = { name: 'Sample Farm', phone: '+91 (000) 333-4444', village_id }
+  const { body: farmer } = await request('/farmers', contact)
+  const field = { farmer_id: farmer.id, village_id, label: 'West', input_qty: '12', input_unit: 'BIGHA', crop: 'Maize' }
+  const created = await request('/fields', field)
+  expect(created.status).toBe(201)
+  expect(created.body).toMatchObject({ acres: '7.5000', applied_factor: '0.62500000' })
+  const lookup = await request('/farmers?q=0003334444')
+  expect(lookup.body.items).toHaveLength(1)
+  expect(lookup.body.items[0]).toMatchObject({ ...contact, fields: [created.body] })
+
+  const noFactor = { ...field, village_id: villages[1].id }
+  expect((await request('/fields', noFactor)).status).toBe(422)
+  const direct = await request('/fields', { ...noFactor, input_unit: 'ACRE' })
+  expect(direct.body).toMatchObject({ acres: '12.0000', applied_factor: '1.00000000' })
+})
+
 test('repeating migrations and seeds preserves entered records and distinct shared-phone farmers', async () => {
+  const before = await pool.query('SELECT id FROM fields ORDER BY id')
   const villages = await request('/villages')
   expect(villages.body.items).toHaveLength(40)
   const village_id = villages.body.items[0].id
@@ -65,7 +128,8 @@ test('repeating migrations and seeds preserves entered records and distinct shar
   const farmers = await request('/farmers?q=' + phone)
   expect(farmers.body.items).toHaveLength(2)
   expect(farmers.body.items[1]).toMatchObject({ id: created.body.id, fields: [] })
-  expect((await pool.query('SELECT id FROM fields')).rowCount).toBe(20)
+  const after = await pool.query('SELECT id FROM fields ORDER BY id')
+  expect(after.rows).toEqual(before.rows)
 })
 
 test('a request key replays one missed call and rejects changed data', async () => {

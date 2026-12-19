@@ -1,9 +1,9 @@
-import { z } from 'zod'
 import { now } from '../../lib/clock.js'
 import { demoMode } from '../../lib/config.js'
 import { pool, withTx } from '../../lib/db.js'
 import type { Tx } from '../../lib/db.js'
 import { ApiError } from '../../lib/errors.js'
+import { localDate } from '../../lib/validate.js'
 import type { BookingInput } from './schemas.js'
 
 type BookingRow = BookingInput['rows'][number]
@@ -139,7 +139,7 @@ export async function createBookings(requestId: number, input: BookingInput): Pr
 
 export async function seedRush(tx: Tx, day: string): Promise<number[]> {
   if (!demoMode) throw new ApiError(404, 'DEMO_DISABLED', 'Demo scenarios are disabled.')
-  z.iso.date().parse(day)
+  localDate.parse(day)
   const batchKey = `demo:rain-rush:${day}`
 
   // The unique key and request row lock let repeated calls reuse one committed wave.

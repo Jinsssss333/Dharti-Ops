@@ -1,4 +1,5 @@
 import { loadEnvFile } from 'node:process'
+import { timestamp } from './validate.js'
 
 try {
   loadEnvFile()
@@ -7,5 +8,6 @@ try {
 }
 
 export const demoMode = process.env.DEMO_MODE === 'true'
-export const demoStart = new Date(process.env.DEMO_START ?? '2026-06-18T10:00:00+05:30')
-if (demoMode && Number.isNaN(demoStart.getTime())) throw new Error('DEMO_START must be a valid timestamp')
+const start = process.env.DEMO_START ?? '2026-06-18T10:00:00+05:30'
+if (demoMode && !timestamp.safeParse(start).success) throw new Error('DEMO_START needs an ISO timestamp with a UTC offset.')
+export const demoStart = new Date(start)

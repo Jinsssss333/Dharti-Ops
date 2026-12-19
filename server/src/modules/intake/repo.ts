@@ -39,6 +39,8 @@ export async function createRequest(input: z.infer<typeof requestInput>) {
 }
 
 export async function listFarmers(search: string) {
+  // Keep the entered formatting for display, but match phone digits across punctuation.
+  const digits = /^[+\d ()-]+$/.test(search) ? search.replace(/\D/g, '') : ''
   const result = await pool.query(
     `SELECT f.id, f.name, f.phone, f.village_id, v.name AS village_name,
        COALESCE((
@@ -48,9 +50,10 @@ export async function listFarmers(search: string) {
          FROM fields p WHERE p.farmer_id = f.id
        ), '[]'::jsonb) AS fields
      FROM farmers f JOIN villages v ON v.id = f.village_id
-     WHERE strpos(lower(f.name), lower($1)) > 0 OR strpos(f.phone, $1) > 0
+     WHERE strpos(lower(f.name), lower($1)) > 0
+        OR strpos(regexp_replace(f.phone, '[^0-9]', '', 'g'), $2) > 0
      ORDER BY f.name, f.id`,
-    [search],
+    [search, digits || null],
   )
   return result.rows
 }
