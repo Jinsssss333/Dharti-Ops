@@ -10,6 +10,7 @@ const live = (s: Slot) => s.state === 'RESERVED' || s.state === 'ACTIVE'
 export function availability(data: Calendar, day: string, now: number) {
   const open = shiftStart(day)
   const close = open + 720 * minute
+  const scheduleFrom = Math.max(open, Math.ceil(now / minute) * minute)
   // Match the conservative start-job fallback for unconfigured zone pairs.
   const travel = (from: string, to: string) => data.travel.get(from + ':' + to) ?? 45
 
@@ -29,29 +30,28 @@ export function availability(data: Calendar, day: string, now: number) {
         next ??= s
       } else if (!last || s.end_at > last.end_at) last = s
     }
-    const earliest = Math.max(open, Math.ceil(now / minute) * minute, last ? +last.end_at : 0)
-    if (earliest >= close) reason ??= 'No shift time left'
-    function arrival(destination: string) {
-      const home = travel(item.home_zone, destination)
-      const prior = last ? travel(last.zone, destination) : 0
-      const fromHome = !last || +last.end_at < open
-      const start = Math.max(
-        earliest,
-        fromHome ? open + home * minute : open,
-        last ? +last.end_at + prior * minute : 0,
-      )
+    function arrival(zone: string) {
+      const home = travel(item.home_zone, zone)
+      const prior = last ? travel(last.zone, zone) : 0
+      const homeArrival = !last || +last.end_at < open ? open + home * minute : 0
+      const priorArrival = last ? +last.end_at + prior * minute : 0
       return {
-        start,
-        minutes: fromHome ? home : prior,
-        limit: next ? Math.min(close, +next.start_at - travel(destination, next.zone) * minute) : close,
+        start: Math.max(scheduleFrom, homeArrival, priorArrival),
+        minutes: homeArrival >= priorArrival ? home : prior,
+        limit: next ? Math.min(close, +next.start_at - travel(zone, next.zone) * minute) : close,
       }
     }
-    // A resource counts as free only if the shortest allowed job fits somewhere.
-    function reachable(destination: string) {
-      const { start, limit } = arrival(destination)
-      return start + minute <= limit
-    }
-    if (!reason && !zone.options.some(reachable)) reason = 'No reachable zone before shift end'
+    // The shortest valid job is one minute. Use the same travel bounds for the
+    // directory and the planner, even when no booking has been selected yet.
+    if (scheduleFrom >= close || (last && +last.end_at >= close)) reason ??= 'No shift time left'
+    if (
+      !reason &&
+      !zone.options.some((destination) => {
+        const { start, limit } = arrival(destination)
+        return start + minute <= limit
+      })
+    )
+      reason = 'No reachable zone before shift end or next assignment'
     return { ...item, reason, arrival }
   }
   const assets = data.assets.map((a) => resource(a, false, a.condition === 'READY' ? undefined : a.condition))
@@ -104,11 +104,7 @@ export function plan(data: Calendar, input: RequestPlan, now: number) {
       for (const tool of tools)
         for (const driver of available) {
           const legs = [power, driver, ...(tool ? [tool] : [])].map((r) => r.arrival(b.zone))
-          const start = Math.max(
-            earliest,
-            +b.window_start_at,
-            ...legs.map((l) => l.start),
-          )
+          const start = Math.max(earliest, +b.window_start_at, ...legs.map((l) => l.start))
           const time = wave ?? start
           if (
             time < start ||

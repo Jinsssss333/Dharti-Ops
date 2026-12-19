@@ -1,6 +1,6 @@
 # Developer 2 · Dispatch checklist
 
-Updated after the operations and finance merge into `dev` at `cf46273`. The [backend kickoff](BACKEND-KICKOFF.md) defines current scope. The [database rules](02-database.md), [workflows](03-workflows.md) and [API contracts](04-contracts.md) define scheduling behavior. React, demo seeds and the generated Rain Rush queue are deferred or retired.
+Includes dispatch fixes through 7f2c58c based on `dev` at `cf46273`. The [backend kickoff](BACKEND-KICKOFF.md) defines current scope. The [database rules](02-database.md), [workflows](03-workflows.md) and [API contracts](04-contracts.md) define scheduling behavior. React, demo seeds and the generated Rain Rush queue are deferred or retired.
 
 ## Implemented
 
@@ -13,15 +13,17 @@ Updated after the operations and finance merge into `dev` at `cf46273`. The [bac
 - [x] Cancel unstarted bookings and reject cancellations with recorded work.
 - [x] Export `interruptCrew` and expose `GET /api/recovery`. The integration test calls the helper directly, retains two completed acres out of five and reserves another combine.
 - [x] Verify the HTTP handoff in an isolated database from missed call to assignment, start, finish and payment retry. Four engine hours and one excluded hour produce ₹3,000 billed and ₹2,000 due after one ₹1,000 payment.
-- [x] Release one blocked or expired, unstarted reservation through the delay preview and confirmation. Active work stays protected. A replacement returns to PAUSED, and retries produce one delay notice.
-- [x] Count a resource as free only when travel and a one-minute job fit before closing and the next commitment.
-- [x] Verify five simultaneous drills, travel across dates, following commitments and the saved override actor and reason.
-- [x] Verify the breakdown endpoint calls `interruptCrew` in the same transaction. The HTTP tests cover rollback and replacement.
 
-## Shared handoff
+## Dispatch regression checks
 
-- [ ] Verify the team database's actual fleet, availability and directed travel times. Reserve an authorized intake ticket and pass the assignment ID to field operations. Follow the [dispatch guide](../server/src/modules/dispatch/README.md).
+- [x] Requeue one blocked or missed start through the delay preview and confirmation. Keep ticket priority and prior work, protect ACTIVE jobs and reject stale retries without duplicate notices.
+- [x] Exclude resources that cannot reach any zone and work for one minute before closing or travelling to the next commitment.
+- [x] Verify overnight travel, directional travel to following reservations, exact arrival boundaries and override actor and reason persistence.
+- [x] Confirm five distinct tractor, drill and operator crews for 20 eligible intake tickets. Fifteen tickets remain queued.
+- [x] All 37 tests passed with isolated PostgreSQL databases. See the [boundary tests](../tests/integration/dispatch-boundaries.test.ts).
 
-## Verification record
+## Joint checks and live handoff
 
-The [boundary tests](../tests/integration/dispatch-boundaries.test.ts) and [dispatch integration tests](../tests/integration/dispatch.test.ts) run in isolated PostgreSQL schemas. See the [backend checklist](REMAINING-WORK.md) for the full verification result.
+- [x] Tested a temporary combination with Developer 3's operations branch at 32cf440. All 37 tests passed, including the split harvest, one linked offer, damaged tool settlement and a rollback check. Forcing the second delay notice to fail rolled back both releases, all notices, the repair, segment and meter changes. Retrying after removing the fault succeeded.
+- [x] Operations merged into dev at cf46273. The integrated build and all 37 tests passed with the rollback check included permanently.
+- [ ] Shared environment sign-off requires configured team database access and an authorized booking. Confirm the fleet and travel data with Developer 1, reserve the agreed window and give Developer 3 the assignment ID. No live records were changed. See the [dispatch guide](../server/src/modules/dispatch/README.md).

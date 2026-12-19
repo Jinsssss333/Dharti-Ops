@@ -122,68 +122,155 @@ test('travel blocking a replacement is rechecked at confirmation and prior work 
   expect((await api('/recovery')).paused[0].remaining_acres).toBe('3.0000')
 })
 
-test('free counts require travel and at least one minute of work before close', async () => {
+test('free counts require enough time for travel and at least one minute of work', async () => {
   await reserve(1, { earliest_at: at('16:50') })
   const board = await api('/dispatch?day=' + day)
   expect(board.free_counts).toMatchObject({ TRACTOR: 0, ROTAVATOR: 0, operators: 0 })
   expect(board.unavailable_reasons).toHaveLength(3)
   expect((await preview([2], { minutes: 1 })).proposals).toEqual([])
-
-  await pool.query("UPDATE assignments SET end_at=end_at-interval '6 minutes'")
+  await pool.query('UPDATE assignments SET end_at=$1', [at('17:44')])
   expect((await api('/dispatch?day=' + day)).free_counts).toMatchObject({
-    TRACTOR: 1, ROTAVATOR: 1, operators: 1,
+    TRACTOR: 1,
+    ROTAVATOR: 1,
+    operators: 1,
   })
   expect((await preview([2], { minutes: 1 })).proposals[0].end_at).toBe(new Date(at('18:00')).toISOString())
+  expect((await preview([2], { minutes: 2 })).proposals).toEqual([])
 })
 
-test('travel includes late work from the previous date and the next commitment', async () => {
+test('overnight work respects both the actual arrival and the next home departure', async () => {
   await reserve(1)
   await pool.query(`
-    UPDATE assignments SET state='FINISHED',zone='DEP',
-      start_at='2090-01-01 17:00+05:30',end_at='2090-01-01 18:00+05:30';
+    UPDATE bookings SET status='COMPLETED' WHERE id=1;
+    UPDATE assignments SET state='FINISHED',zone='DEP',start_at='2090-01-01 17:00+05:30',end_at='2090-01-01 18:00+05:30';
     INSERT INTO segments(assignment_id,started_at,ended_at,meter_start,meter_end,acres,decision,acknowledged_at)
-      SELECT id,start_at,'2090-01-02 05:50+05:30',0,1,5,'ACCEPTED',end_at FROM assignments;
-    UPDATE bookings SET status='COMPLETED' WHERE id=1`)
-  // The unconfigured DEP → SAN trip takes 45 minutes, beyond the 06:15 home arrival.
-  expect((await preview([2])).proposals[0].start_at).toBe(new Date(at('06:35')).toISOString())
-  await reserve(2)
-  await pool.query(`UPDATE assignments SET zone='DEP',start_at='2090-01-02 18:15+05:30',
-    end_at='2090-01-02 19:15+05:30' WHERE booking_id=2`)
-  expect((await preview([3], { earliest_at: at('16:31') })).proposals).toEqual([])
-  expect((await preview([3], { earliest_at: at('16:30') })).proposals).toHaveLength(1)
+      SELECT id,start_at,'2090-01-02 05:55+05:30',0,1,2,'ACCEPTED',end_at FROM assignments;
+    INSERT INTO travel VALUES ('DEP','SAN',30)`)
+  vi.setSystemTime(new Date(at('06:00')))
+  expect((await preview([2])).proposals[0]).toMatchObject({
+    travel_min: 30,
+    start_at: new Date(at('06:25')).toISOString(),
+  })
+  await pool.query("UPDATE segments SET ended_at='2090-01-01 18:00+05:30'")
+  expect((await preview([2])).proposals[0]).toMatchObject({
+    travel_min: 15,
+    start_at: new Date(at('06:15')).toISOString(),
+  })
 })
 
-test('the booking retains the override actor and reason through a delay', async () => {
-  const override = { override_actor: 'Desk', override_reason: 'Urgent field work' }
-  const assignment = await reserve(2, override)
-  const move = { ...newWindow, assignment_ids: [assignment] }
+test('following reservations enforce directional travel and allow an exact arrival', async () => {
+  await reserve(1)
+  await pool.query(`
+    UPDATE assignments SET zone='DEP',start_at='2090-01-02 18:15+05:30',end_at='2090-01-02 19:15+05:30';
+    INSERT INTO travel VALUES ('SAN','DEP',30),('DEP','SAN',15)`)
+  const options = { earliest_at: at('17:00') }
+  expect((await preview([2], { ...options, minutes: 46 })).proposals).toEqual([])
+  expect((await preview([2], { ...options, minutes: 45 })).proposals).toHaveLength(1)
+  await pool.query("UPDATE assignments SET start_at='2090-01-03 06:15+05:30',end_at='2090-01-03 07:15+05:30'")
+  expect((await preview([2], options)).proposals).toHaveLength(1)
+})
+
+test('FIFO override records the confirmed actor and reason, surviving release and normal rebooking', async () => {
+  const override = { override_actor: 'Desk A', override_reason: 'Time-sensitive field' }
+  const proposed = await preview([2], override)
+  await api('/dispatch/confirm', { ...proposed, override_actor: 'Desk B' }, 409)
+  const audit = async () =>
+    (await pool.query('SELECT override_actor,override_reason FROM bookings WHERE id=2')).rows[0]
+  expect(await audit()).toEqual({ override_actor: null, override_reason: null })
+  const saved = await api('/dispatch/confirm', proposed, 201)
+  expect(await audit()).toEqual(override)
+  const move = { ...newWindow, assignment_ids: [saved.assignments[0].assignment_id] }
   const { preview_token } = await api('/dispatch/rain', move)
   await api('/dispatch/rain', { ...move, preview_token })
-  const saved = await pool.query('SELECT override_actor,override_reason FROM bookings WHERE id=2')
-  expect(saved.rows).toEqual([override])
+  await reserve(1)
+  await reserve(2)
+  expect(await audit()).toEqual(override)
 })
 
-test('five drills serve five of twenty eligible requests and leave fifteen waiting', async () => {
+test('twenty intake tickets yield five distinct drill crews and fifteen waiting tickets', async () => {
   await pool.query(`
-    INSERT INTO requests(source,phone) SELECT 'CALL','1234567890' FROM generate_series(1,17);
-    INSERT INTO bookings(request_id,farmer_id,field_id,service,requested_at,window_start_at,
-      window_end_at,crop,rate_p,unit,agreed_acres,status)
-      SELECT r.id,1,1,'DRILL',b.requested_at,b.window_start_at,b.window_end_at,'Rice',90000,'ACRE',5,'QUEUED'
-      FROM requests r JOIN bookings b ON b.id=1 WHERE r.id>3 ORDER BY r.id;
-    UPDATE bookings SET service='DRILL',unit='ACRE',rate_p=90000 WHERE id<=3;
+    UPDATE bookings SET status='CANCELLED';
     INSERT INTO assets(code,kind,home_zone) SELECT 'TR'||n,'TRACTOR','SAN' FROM generate_series(2,8) n;
-    INSERT INTO assets(code,kind,home_zone) SELECT 'DR'||n,'DRILL','SAN' FROM generate_series(1,5) n;
-    INSERT INTO operators(name,code,wage_hour_p,home_zone)
-      SELECT 'Driver'||n,'OP'||n,10000,'SAN' FROM generate_series(2,8) n`)
-  const wave = await preview(Array.from({ length: 20 }, (_, i) => i + 1))
-  expect(wave.proposals.map((p) => p.booking_id)).toEqual([1, 2, 3, 4, 5])
+    INSERT INTO assets(code,kind,home_zone) SELECT 'SD'||n,'DRILL','SAN' FROM generate_series(1,5) n;
+    INSERT INTO operators(name,code,wage_hour_p,home_zone,available)
+      SELECT 'Driver'||n,'OP'||n,10000,'SAN',n<=8 FROM generate_series(2,10) n;
+    INSERT INTO fields(farmer_id,village_id,label,input_qty,input_unit,applied_factor,acres,crop)
+      SELECT 1,1,'Plot '||n,2,'ACRE',1,2,'Rice' FROM generate_series(2,20) n`)
+  const group = await api('/requests', { source: 'GROUP', phone: '1234567890' }, 201)
+  const rows = Array.from({ length: 20 }, (_, i) => ({
+    farmer_id: 1,
+    field_id: i + 1,
+    service: 'DRILL',
+    window_start_at: at('06:00'),
+    window_end_at: at('18:00'),
+  }))
+  const tickets = await api('/requests/' + group.id + '/bookings', { rows }, 201)
+  const ids = tickets.items.map((b: { id: number }) => b.id).sort((a: number, b: number) => a - b)
+  expect(ids).toHaveLength(20)
+  expect((await api('/dispatch?day=' + day)).free_counts).toMatchObject({
+    TRACTOR: 8,
+    DRILL: 5,
+    operators: 8,
+  })
+  const wave = await preview([...ids].reverse())
+  expect(wave.proposals.map((p) => p.booking_id)).toEqual(ids.slice(0, 5))
+  for (const key of ['power_id', 'implement_id', 'operator_id'] as const)
+    expect(new Set(wave.proposals.map((p) => p[key])).size).toBe(5)
+  expect(new Set(wave.proposals.map((p) => p.start_at)).size).toBe(1)
   const saved = await api('/dispatch/confirm', wave, 201)
   expect(saved.remaining).toBe(15)
-  const crews = await pool.query(`
-    SELECT count(DISTINCT a.power_id)::int AS tractors, count(DISTINCT a.implement_id)::int AS drills,
-      count(DISTINCT a.operator_id)::int AS drivers, count(DISTINCT a.start_at)::int AS starts
-    FROM assignments a JOIN assets m ON m.id=a.implement_id WHERE m.kind='DRILL'`)
-  expect(crews.rows[0]).toEqual({ tractors: 5, drills: 5, drivers: 5, starts: 1 })
+  expect(saved.assignments).toHaveLength(5)
+  expect(
+    (
+      await pool.query(`SELECT a.id FROM assignments a JOIN assets p ON p.id=a.power_id
+    JOIN assets i ON i.id=a.implement_id JOIN operators o ON o.id=a.operator_id
+    WHERE p.kind='TRACTOR' AND i.kind='DRILL' AND o.available AND a.state='RESERVED'`)
+    ).rowCount,
+  ).toBe(5)
+  expect((await api('/dispatch?day=' + day)).queue).toHaveLength(15)
+})
+
+test('failure on the second breakdown notice rolls back the whole crew change', async () => {
+  const first = await reserve(1)
+  await reserve(2)
+  await reserve(3)
+  vi.setSystemTime(new Date(at('06:15')))
+  const job = await api('/assignments/' + first + '/start', { meter_start: '0' }, 201)
+  await pool.query(
+    "ALTER TABLE outbox ADD CONSTRAINT force_failure CHECK (kind <> 'DELAYED' OR booking_id <> 3); INSERT INTO media(storage_key,mime,bytes) VALUES ('test','image/png',100)",
+  )
+  const path = '/segments/' + job.segment_id + '/breakdown'
+  const report = {
+    meter_end: '1',
+    acres: '2',
+    photo_id: 1,
+    decision: 'ACCEPTED',
+    note: 'Confirmed',
+    issue: 'Belt',
+  }
+  try {
+    await api(path, { ...report, stuck_min: 0 }, 500)
+  } finally {
+    await pool.query('ALTER TABLE outbox DROP CONSTRAINT force_failure')
+  }
+  expect((await pool.query('SELECT state FROM assignments ORDER BY id')).rows.map((r) => r.state)).toEqual([
+    'ACTIVE',
+    'RESERVED',
+    'RESERVED',
+  ])
+  expect((await pool.query('SELECT status FROM bookings ORDER BY id')).rows.map((r) => r.status)).toEqual([
+    'ACTIVE',
+    'CONFIRMED',
+    'CONFIRMED',
+  ])
+  expect((await pool.query('SELECT * FROM repairs')).rowCount).toBe(0)
+  expect((await pool.query("SELECT * FROM outbox WHERE kind='DELAYED'")).rowCount).toBe(0)
+  expect((await pool.query('SELECT * FROM assets WHERE id=1')).rows[0]).toMatchObject({
+    condition: 'READY',
+    meter: '0.0000',
+  })
+  expect((await pool.query('SELECT * FROM segments')).rows[0].ended_at).toBeNull()
+  expect((await api(path, { ...report, stuck_min: 0 })).affected_count).toBe(2)
 })
 
 test('shared phone search distinguishes farmers and a bad group row leaves no tickets', async () => {
@@ -206,10 +293,9 @@ test('shared phone search distinguishes farmers and a bad group row leaves no ti
   expect((await api('/outbox')).items).toHaveLength(2)
 })
 
-async function startFirstJob(laterBookings: number[] = []) {
+async function startFirstJob() {
   await pool.query("INSERT INTO media(storage_key,mime,bytes) VALUES ('proof','image/png',100)")
   const assignment = await reserve(1)
-  for (const id of laterBookings) await reserve(id)
   vi.setSystemTime(new Date(at('06:15')))
   const job = await api('/assignments/' + assignment + '/start', { meter_start: '0' }, 201)
   vi.setSystemTime(new Date(at('07:15')))
@@ -259,26 +345,10 @@ test('upgrading an older accepted dispute permits the original retry but rejects
   await api(segment + '/finish', { ...disputed, meter_end: '3' }, 409)
 })
 
-test('a failed breakdown rolls back prior releases and notices, then a partial acceptance stays paused', async () => {
-  const segment = await startFirstJob([2, 3])
-  // Force the last release to conflict after the first delay notice has been written.
-  await pool.query("UPDATE bookings SET status='CANCELLED' WHERE id=3")
+test('accepting disputed partial work leaves the booking paused without an invoice', async () => {
+  const segment = await startFirstJob()
   const report = { ...disputed, issue: 'Belt broke' }
-  const path = segment + '/breakdown'
-  expect((await api(path, report, 409)).code).toBe('SLOT_CONFLICT')
-  expect((await pool.query('SELECT id FROM repairs')).rows).toEqual([])
-  expect((await pool.query('SELECT condition,meter FROM assets WHERE id=1')).rows[0]).toEqual({
-    condition: 'READY', meter: '0.0000',
-  })
-  expect((await pool.query('SELECT decision,ended_at FROM segments')).rows).toEqual([
-    { decision: 'OPEN', ended_at: null },
-  ])
-  expect((await pool.query('SELECT state FROM assignments ORDER BY id')).rows).toEqual([
-    { state: 'ACTIVE' }, { state: 'RESERVED' }, { state: 'RESERVED' },
-  ])
-  expect((await pool.query("SELECT id FROM outbox WHERE kind='DELAYED'")).rows).toEqual([])
-  await pool.query("UPDATE bookings SET status='CONFIRMED' WHERE id=3")
-  expect(await api(path, report)).toMatchObject({ affected_count: 2, remaining_acres: '2.0000' })
+  expect(await api(segment + '/breakdown', report)).toMatchObject({ remaining_acres: '2.0000' })
   const ack = { note: 'Partial work confirmed' }
   const accepted = await api(segment + '/accept', ack)
   expect(accepted).toEqual({ decision: 'ACCEPTED', booking_id: 1, status: 'PAUSED', invoice_id: null })
