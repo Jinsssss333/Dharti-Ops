@@ -6,6 +6,7 @@ import { router as intakeRouter } from './modules/intake/routes.js'
 
 import { fieldApi } from './modules/field-api.js'
 import { lockCalendar, lockCrew } from './modules/dispatch/locks.js'
+import { router as dispatchRouter } from './modules/dispatch/routes.js'
 
 export function createApp() {
   const app = express()
@@ -32,6 +33,7 @@ export function createApp() {
   })
 
   api.use(intakeRouter)
+  api.use(dispatchRouter)
   api.use(fieldApi({ withTx, now, lockCalendar, lockCrew, uploadDir: process.env.UPLOAD_DIR || 'uploads' }))
   app.use('/api', api)
   app.use((_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Route not found.')))
