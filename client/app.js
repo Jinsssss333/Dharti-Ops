@@ -3,6 +3,7 @@ import { locationValues, showMap } from './location.js'
 import { exportRecords } from './exports.js'
 
 const pages = {
+  access: ['Team','Team & access','Create staff accounts and control access to each workspace.','M4 20v-3a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v3 M15 6a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M21 5v6 M18 8h6'],
   desk: ['Desk', 'Desk & Booking', 'Log missed calls, verify fields and queue service tickets.', 'M3 4h18v16H3z M3 13h5l2 3h4l2-3h5'],
   dispatch: ['Dispatch', 'Dispatch Board', 'Assign tickets to machines and crews, or manage rain delays.', 'M3 5h18v16H3z M7 3v4m10-4v4M3 10h18M12 13v3l3 1'],
   jobs: ['Jobs', 'Field Operator — My Jobs', 'Start jobs, record readings and capture farmer review.', 'M5 4h14v18H5z M9 2h6v4H9z M8 14l3 3 5-6'],
@@ -45,12 +46,72 @@ let data={}
 async function api(path,body,method='POST'){
   const upload = body instanceof FormData
   const response = await fetch('/api/'+path,body===undefined?{signal:AbortSignal.timeout(20000)}:{
-    method,headers:upload?{}:{'Content-Type':'application/json'},
+    method,headers:{'X-Dharti':'1',...(!upload && {'Content-Type':'application/json'})},
     body:upload?body:JSON.stringify(body)
   })
+  if(response.status===401) location.replace('/login')
   const result = await response.json()
   if(!response.ok) throw Error([result.message || 'Service unavailable',...Object.values(result.fields || {})].join(' '))
   return result
+}
+const user = await api('auth/me').catch(error=>{
+  main.textContent=error.message
+  throw error
+})
+const roleNames={OWNER:'Owner',DESK_MANAGER:'Desk manager',FIELD_OPERATOR:'Field operator',STORE_MECHANIC:'Store mechanic'}
+const owner=user.role==='OWNER'
+const mechanic=user.role==='STORE_MECHANIC'
+const operator=user.role==='FIELD_OPERATOR'
+const allowed={
+  OWNER:['desk','dispatch','jobs','store','billing','access'],
+  DESK_MANAGER:['desk','dispatch','billing'],
+  FIELD_OPERATOR:['jobs'],
+  STORE_MECHANIC:['store','dispatch']
+}[user.role]
+for(const key of Object.keys(pages)) if(!allowed.includes(key)) delete pages[key]
+if(mechanic) pages.dispatch.splice(1,2,'Equipment availability','Read-only view of the fleet and repair locks.')
+if(user.role==='DESK_MANAGER') pages.billing.splice(1,2,'Billing','Record payments and review disputed work.')
+const ownerOnly = content => owner ? content : ''
+const newPassword = required => field('New password (10+ characters)','password','password','','minlength="10" autocomplete="new-password" '+(required?'required':''))
+function access({items,operators}){
+  const permissions = account=>select('Role','role',Object.entries(roleNames),account?.role)+
+    '<div class="operator-link" '+(account?.operator_id?'':'hidden')+'>'+
+    select('Linked operator','operator_id',operators.map(o=>[o.id,o.name+' · '+o.code]),account?.operator_id)
+      .replace('required',account?.operator_id?'required':'disabled')+
+    '<small>Register new operators in Dispatch first.</small></div>'
+  const create=card('Create staff account',form('account',field('Name','name')+field('Email or phone','login')+
+    newPassword(true)+permissions(),'Create account'))
+  const team=card('Staff directory',items.map(a=>a.id===user.id?row(a.name,a.login,badge('You')):
+    fold(escape(a.name+' · '+roleNames[a.role]+(a.active?'':' · Disabled')),
+      form('account:'+a.id,'<p>'+escape(a.login)+'</p>'+permissions(a)+newPassword(false)+
+        '<small>Leave blank to keep the current password. Saving signs this user out.</small>'+
+        '<label><input type="checkbox" name="active" '+(a.active?'checked':'')+'>Active</label>','Save access'))).join(''),badge(items.length+' accounts'))
+  return columns(create,team)
+}
+function accountDialog(){
+  const dialog=document.createElement('dialog')
+  dialog.setAttribute('aria-label','My account')
+  dialog.innerHTML=row(user.name,user.login,badge(roleNames[user.role]))+
+    fold('Change password',form('password',field('Current password','current','password')+newPassword(true),'Save and sign out'))+
+    '<div class="actions">'+button('Close','close')+button('Sign out','logout',true)+'</div><p role="alert"></p>'
+  dialog.onclick=async event=>{
+    const action=event.target.dataset.action
+    if(action==='close') dialog.close()
+    if(action==='logout') {
+      try{ await api('auth/logout',{}); location.replace('/login') }
+      catch(error){ dialog.querySelector('[role=alert]').textContent=error.message }
+    }
+  }
+  dialog.onsubmit=async event=>{
+    event.preventDefault()
+    try{
+      await api('auth/password',Object.fromEntries(new FormData(event.target)),'PATCH')
+      location.replace('/login')
+    }catch(error){ dialog.querySelector('[role=alert]').textContent=error.message }
+  }
+  dialog.onclose=()=>dialog.remove()
+  document.body.append(dialog)
+  dialog.showModal()
 }
 let selectedVillage=''
 function villageForm(village) {
@@ -85,7 +146,7 @@ function setup(villages, farmers, village, farmer) {
   const panels = Object.entries(forms).map(([key,content]) =>
     `<div id="setup-${key}" hidden>${content}</div>`).join('')
   const saved = villages.length ? fold('Saved villages and maps ('+villages.length+')',
-    button('Download villages CSV','csv:villages') +
+    ownerOnly(button('Download villages CSV','csv:villages')) +
     villages.map(v=>fold(escape([v.name,v.district,v.zone].filter(Boolean).join(' · ')),villageForm(v))).join('')) : ''
   return '<article class="setup"><section><div><h2>Village &amp; farmer setup</h2>'+
     (next ? '<p>Complete these steps before your first booking.</p>' : '')+
@@ -107,7 +168,7 @@ function desk({requests,farmers,villages}){
     '<h3>2. Service &amp; Requested Window</h3>'+select('Service','service',[['ROTAVATOR','Rotavator · ₹1,000/hour'],['DRILL','Drill · ₹900/acre'],['HARVEST','Harvest · ₹2,000/acre']])+
     windows()+'<h3>3. Area &amp; Agreed Rate</h3><div id="agreement" aria-live="polite"></div>','Log queued ticket'),badge('Awaiting dispatch',true))
   const tickets = card('Recent Tickets', list(recent,t=>row(t.ticket,t.service,badge(t.status,t.status==='QUEUED')),'No tickets yet'),
-    recent.length ? button('All bookings CSV','csv:bookings') : '<small>CSV available after your first booking.</small>')
+    !owner?'':recent.length ? button('All bookings CSV','csv:bookings') : '<small>CSV available after your first booking.</small>')
   return setup(villages,farmers,village,farmer)+columns(inbox+search,booking+tickets)
 }
 function plots(){
@@ -126,30 +187,33 @@ function agreement(){
 const zones=['SAN','DEP','MHO','HAT','RAU']
 const dayPicker = () => field('Shift date (IST)','day','date',day)
 function dispatch({board,recovery}){
+  if(mechanic) return dayPicker()+card('Equipment & repair locks',
+    list(board.assets,a=>row(a.code,a.kind+' · '+a.home_zone,badge(a.condition,a.condition!=='READY')),'No equipment registered')+
+    board.unavailable_reasons.map(r=>row(r.code,r.reason)).join(''))
   const roster = card('Machine & Crew Roster',Object.entries(board.free_counts).map(([kind,count])=>row(kind,'',badge(count+' free'))).join('')+
     fold('View equipment and operators',
       list(board.assets,a=>row(a.code,a.kind+' · '+a.home_zone,badge(a.condition,a.condition!=='READY')),'Register equipment in Store.')+
       list(board.operators,o=>row(o.name,o.code+' · '+o.home_zone,badge(o.available?'Available':'Absent',!o.available)),'Register an operator below.'))+
     board.unavailable_reasons.map(r=>row(r.code,r.reason)).join('')+
-    fold('Register operator',form('operator',field('Name','name')+field('Code','code')+select('Home zone','home_zone',zones)+cash('Hourly wage (₹)','wage'),'Save operator')))
+    ownerOnly(fold('Register operator',form('operator',field('Name','name')+field('Code','code')+select('Home zone','home_zone',zones)+cash('Hourly wage (₹)','wage'),'Save operator'))))
   const queue = card('Waiting for dispatch',list(board.queue,b=>fold(escape(b.ticket+' · '+b.farmer+' · '+b.service),
     row(b.label+' · '+Number(b.agreed_acres)+' ac',time(b.window_start_at)+' – '+time(b.window_end_at),badge(b.status,true))+
     form('preview:'+b.id,fields(field('Earliest (IST)','earliest_at','datetime-local',day+'T06:00')+
-      field('Minutes','minutes','number',60,'required min="1" max="720"')),'Preview crew')),
+      field('Minutes','minutes','number',60,'required min="1" max="720"'))+ownerOnly(field('Queue override reason (only to skip priority)','override_reason','text','','minlength="10"')),'Preview crew')),
     'No queued tickets') ,badge(board.queue.length+' queued'))
   const slots = card('Confirmed Assignments',list(board.reservations,s=>row(s.ticket,time(s.start_at)+' – '+time(s.end_at),
-    link('jobs','View jobs','?day='+day+'&operator='+s.operator_id))+
+    ownerOnly(link('jobs','View jobs','?day='+day+'&operator='+s.operator_id)))+
     (s.state==='RESERVED'?fold('Delay '+escape(s.ticket),form('delay:'+s.id,windows(),'Preview delay')):''),'No reservations for this day'))
   const locks=card('Mechanic Locks',list(recovery.repairs,r=>row(r.code,r.issue,badge(r.state,true)),'No units in repair'))
   return dayPicker()+columns(roster+locks+card('Rain Delays & Recovery',list(recovery.paused,b=>row(b.ticket,Number(b.remaining_acres)+' acres remaining'),'No paused jobs')),queue+slots)
 }
 function jobs({board,jobs}){
-  const picker=fields(dayPicker()+select('Operator','operator',board.operators.map(o=>[o.id,o.name+' · '+o.code]),params.get('operator')))
+  const picker=operator?dayPicker():fields(dayPicker()+select('Operator','operator',board.operators.map(o=>[o.id,o.name+' · '+o.code]),params.get('operator')))
   const assignments=list(jobs,j=>{
     const info=row(j.ticket+' · '+j.farmer,j.field+' · '+j.service+' · '+j.power_code+' · '+time(j.start_at),badge(j.state))
     if(j.state==='RESERVED') return info+form('start:'+j.assignment_id,decimal('Opening meter (hours)','meter_start',j.meter),'Start job')
     return info
-  },params.has('operator')?'No confirmed jobs yet':'Choose an operator to see their shift.')
+  },operator||params.has('operator')?'No confirmed jobs yet':'Choose an operator to see their shift.')
   const work=list(jobs.filter(j=>j.state==='ACTIVE'),j=>row(j.ticket,j.power_code+' · Opening meter '+Number(j.meter))+
     fold('Record diesel',form('diesel:'+j.segment_id,decimal('Litres','liters')+cash('Cost (₹)','cost'),'Save diesel'))+
     form('finish:'+j.segment_id,fields(decimal('Closing meter','meter_end')+field('Excluded minutes','stuck_min','number',0,'required min="0"'))+
@@ -168,8 +232,8 @@ function store({stock,farmers}){
     select('Borrower','farmer_id',farmerOptions(farmers))+field('Condition at issue','out_condition')+
     fields(field('Deposit (₹)','deposit','number',1000,'readonly')+field('Due back (IST)','due_at','datetime-local')),
     'Checkout & hold deposit')+
-    fold('Register equipment',form('asset',field('Serial / code','code')+select('Type','kind',['TRACTOR','COMBINE','DRILL','ROTAVATOR','PUMP','SPRAYER'])+
-      select('Home zone','home_zone',zones)+decimal('Meter','meter','0'),'Register asset')))
+    ownerOnly(fold('Register equipment',form('asset',field('Serial / code','code')+select('Type','kind',['TRACTOR','COMBINE','DRILL','ROTAVATOR','PUMP','SPRAYER'])+
+      select('Home zone','home_zone',zones)+decimal('Meter','meter','0'),'Register asset'))))
   const repairs=card('Mechanic Bay',list(stock.open_repairs,r=>fold(escape(r.code+' · '+r.issue),
     form('repair:'+r.id,cash('Repair cost (₹)','cost')+field('Next service meter (optional)','next_service','number','','min="0" step="any"'),'Resolve repair')),'No units in repair')+
     fold('Schedule repair',form('maintenance',select('Equipment','asset_id',stock.assets.map(a=>[a.id,a.code]))+field('Issue','issue'),'Open repair')),badge(stock.open_repairs.length+' active'))
@@ -178,8 +242,8 @@ function store({stock,farmers}){
   return columns(checkout,repairs+returns)
 }
 function billing({report,invoices,dues,invoice,stock}){
-  const totals=[['Billed',report.billed_p],['Collected',report.collected_p],['Outstanding',report.outstanding_p],
-    ['Revenue less diesel & repairs',report.by_machine.reduce((total,m)=>total+m.revenue_less_diesel_repairs_p,0)]]
+  const totals=owner?[['Billed',report.billed_p],['Collected',report.collected_p],['Outstanding',report.outstanding_p],
+    ['Revenue less diesel & repairs',report.by_machine.reduce((total,m)=>total+m.revenue_less_diesel_repairs_p,0)]]:[]
   const stats=`<div class="stats">${totals.map(([title,n])=>`<article><small>${title}</small><strong>${money(n)}</strong></article>`).join('')}</div>`
   const selector=select('Invoice · all dates','invoice',invoices.map(i=>[i.id,i.number+' · '+money(i.due_p)+' due']),invoice?.id)
   const receipt=invoice?row(invoice.number,invoice.farmer,badge(invoice.status))+
@@ -189,10 +253,11 @@ function billing({report,invoices,dues,invoice,stock}){
     (invoice.due_p>0?form('pay:'+invoice.id,cash('Payment amount (₹)','amount',invoice.due_p/100)+
       select('Method','method',['CASH','UPI'],'CASH')+'<div id="reference"></div>','Record payment'):''):
     '<div class="empty">Select an invoice to view payment details.</div>'
-  const balances=card('Balances by village and farmer',list(report.by_village,v=>fold(escape(v.name)+' · '+money(v.due_p),
-    list(dues.filter(d=>d.village_id===v.village_id),d=>row(d.name,d.overdue_days+' days overdue · '+money(d.due_p),button(escape(d.number),'invoice:'+d.invoice_id)),'No outstanding balances')),'No village balances'))
   const held=card('Billing Held',list(stock.disputed_segments,s=>fold(escape(s.ticket)+' · disputed',
     row(s.note,Number(s.acres)+' acres')+form('accept:'+s.id,field('Acknowledgement','note')+check('Confirm area difference','variance'),'Accept work')),'No disputed work'))
+  if(!owner)return columns(card('Payment Recording',selector+receipt),held)
+  const balances=card('Balances by village and farmer',list(report.by_village,v=>fold(escape(v.name)+' · '+money(v.due_p),
+    list(dues.filter(d=>d.village_id===v.village_id),d=>row(d.name,d.overdue_days+' days overdue · '+money(d.due_p),button(escape(d.number),'invoice:'+d.invoice_id)),'No outstanding balances')),'No village balances'))
   const downloads = '<div class="actions">'+
     (invoices.length ? button('All invoices CSV','csv:invoices') : '<small>CSV available after your first invoice.</small>')+
     (dues.length ? button('Balances CSV · '+report.to,'csv:dues') : '')+
@@ -203,19 +268,23 @@ function billing({report,invoices,dues,invoice,stock}){
 async function load(key,query,date){
   const items=async path=>(await api(path)).items
   const board=()=>api('dispatch?day='+encodeURIComponent(date))
+  if(key==='access')return api('users')
   if(key==='desk'){
     const [requests,farmers,villages]=await Promise.all(['requests','farmers','villages'].map(items))
     return {requests,farmers,villages}
   }
   if(key==='dispatch'){
+    if(mechanic)return {board:await board()}
     const [schedule,recovery]=await Promise.all([board(),api('recovery')])
     return {board:schedule,recovery}
   }
   if(key==='jobs'){
+    if(operator)return {jobs:await items('jobs?day='+encodeURIComponent(date))}
     const jobs=query.has('operator')?await items('jobs?operator_id='+encodeURIComponent(query.get('operator'))+'&day='+encodeURIComponent(date)):[]
     return {board:await board(),jobs}
   }
-  if(key==='store') return {stock:await api('store'),farmers:await items('farmers')}
+  if(key==='store') return {stock:await api('store'),farmers:await items(mechanic?'borrowers':'farmers')}
+  if(!owner)return {invoices:await items('invoices'),stock:{disputed_segments:await items('disputes')},invoice:query.has('invoice')?await api('invoices/'+Number(query.get('invoice'))):null}
   const from=encodeURIComponent(query.get('from')||date.slice(0,8)+'01')
   const to=encodeURIComponent(query.get('to')||date)
   const [report,invoices,dues,stock,invoice]=await Promise.all([
@@ -226,22 +295,22 @@ async function load(key,query,date){
 async function render(message=''){
   const current=++version
   const [key,search]=location.hash.slice(1).split('?')
-  page=Object.hasOwn(pages,key)?key:'desk'
+  page=Object.hasOwn(pages,key)?key:allowed[0]
   params=new URLSearchParams(search)
-  day=params.get('day')||india(new Date()).slice(0,10)
+  day=/^\d{4}-\d\d-\d\d$/.test(params.get('day'))?params.get('day'):india(new Date()).slice(0,10)
   document.title=pages[page][1]+' · Dharti Ops'
   $('h1').innerHTML=icon(page)+escape(pages[page][1])
   $('header p').textContent=pages[page][2]
-  $('nav').innerHTML=Object.entries(pages).map(([id,[short,title]])=>
+  $('nav').innerHTML=allowed.map(id=>[id,pages[id]]).map(([id,[short,title]])=>
     `<a href="#${id}" ${id===page?'aria-current="page"':''}>${icon(id)}<span>${title.split(' —')[0]}</span><b>${short}</b></a>`).join('')
-  $('.actions').innerHTML=button('↻ Refresh','refresh')+(page==='desk'?link('dispatch','Open dispatch')+button('+ New ticket','new',true):page==='dispatch'?link('desk','New booking'):'')
+  $('header .actions').innerHTML=button(escape(user.name)+' · '+roleNames[user.role],'account')+button('↻ Refresh','refresh')+(page==='desk'?link('dispatch','Open dispatch')+button('+ New ticket','new',true):page==='dispatch'&&!mechanic?link('desk','New booking'):'')
   $('#notice').textContent=message
   main.innerHTML='<article role="status">Loading…</article>'
   try{
     const result=await load(page,params,day)
     if(current!==version)return
     data=result
-    main.innerHTML={desk,dispatch,jobs,store,billing}[page](data)
+    main.innerHTML={desk,dispatch,jobs,store,billing,access}[page](data)
     if(page==='desk'){
       plots()
       agreement()
@@ -276,6 +345,11 @@ main.onchange=({target})=>{
   if(['operator','invoice','day','from','to'].includes(name)) navigate(name,value)
   if(name==='farmer_id'&&target.form.dataset.action==='book')plots()
   if(target.form?.dataset.action==='book')agreement()
+  if(name==='role'){
+    const linked=target.form.elements.operator_id
+    linked.closest('.operator-link').hidden=linked.disabled=value!=='FIELD_OPERATOR'
+    linked.required=!linked.disabled
+  }
   if(name==='method')$('#reference').innerHTML=value==='UPI'?field('Manually verified UPI UTR · 12 digits','reference','text','','required pattern="[0-9]{12}" inputmode="numeric"'):''
   if(name==='photo')delete target.form.dataset.photo
 }
@@ -283,6 +357,7 @@ document.addEventListener('click',event=>{
   const action=event.target.closest('button[data-action]')?.dataset.action
   if(!action)return
   const [kind,id]=action.split(':')
+  if(kind==='account')accountDialog()
   if(kind==='refresh')render()
   if(kind==='setup'){
     const panel=$('#setup-'+id)
@@ -358,6 +433,13 @@ async function submit(formNode){
   const state=formNode.dataset
   const retryKey=()=>state.key ||= crypto.randomUUID()
   switch(kind){
+    case 'account':{
+      if(!values.password) delete values.password
+      if(id)values.active=Boolean(values.active)
+      values.operator_id=Number(values.operator_id)||null
+      await api(id?'users/'+id:'users',values,id?'PATCH':'POST')
+      return id?'Access updated.':'Staff account created.'
+    }
     case 'call':
       selectedRequest=(await api('requests',{...values,batch_key:retryKey()})).id
       return 'Request logged.'
@@ -403,6 +485,7 @@ async function submit(formNode){
       const delay=kind==='delay'
       const input=delay?{assignment_ids:[Number(id)],window_start_at:stamp(values.start),window_end_at:stamp(values.end)}:
         {booking_ids:[Number(id)],minutes:Number(values.minutes),earliest_at:stamp(values.earliest_at)}
+      if(values.override_reason?.trim()) input.override_reason=values.override_reason.trim()
       const path=delay?'dispatch/rain':'dispatch/preview'
       const preview=await api(path,input)
       const slot=preview.proposals?.[0]
@@ -469,7 +552,7 @@ main.onsubmit=async event=>{
   event.preventDefault()
   const node=event.target
   const current=version
-  const button=node.querySelector('button')
+  const button=event.submitter||node.querySelector('button.primary')
   if(button.disabled)return
   node.querySelector('.error')?.remove()
   const label=button.textContent

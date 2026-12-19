@@ -1,0 +1,21 @@
+.access{min-height:100svh;display:grid;place-items:center;background:#f3f3e9;padding:20px}
+.access main{width:min(900px,100%);grid-template-columns:1fr 1fr;padding:0;gap:0;background:white;border-radius:24px;overflow:hidden;box-shadow:0 18px 64px #213e291a}
+.landscape{background:#113d30;color:white;display:flex;flex-direction:column;padding-top:54px}
+.landscape strong,.landscape p{padding:0 10%}
+.landscape strong{font-size:34px;letter-spacing:-1px}
+.landscape p{color:#cee0ca;font-size:16px}
+.landscape svg{margin-top:auto;width:100%}
+.credentials{padding:clamp(24px,5vw,54px);align-self:center;min-width:0}
+.credentials small{letter-spacing:2px;color:#386649;font-weight:700;font-size:12px;margin-bottom:10px}
+.credentials form{margin-top:26px}
+.access [hidden]{display:none}
+.credentials [role=alert]{color:var(--error);margin-top:14px}
+@media(max-width:700px){
+ .access{padding:12px}
+ .access main{grid-template-columns:minmax(0,1fr);max-width:440px}
+ .landscape{padding:22px;position:relative}
+ .landscape strong,.landscape p{padding:0;width:64%}
+ .landscape strong{font-size:24px}
+ .landscape p{font-size:13px}
+ .landscape svg{position:absolute;right:0;bottom:0;width:34%}
+}
