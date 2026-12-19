@@ -4,6 +4,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest'
 import { migrate } from '../../database/runner.js'
 import { createApp } from '../../server/src/app.js'
 import { pool, withTx } from '../../server/src/lib/db.js'
+import { getBookingFields, insertBookings, insertNotices } from '../../server/src/modules/intake/repo.js'
 
 let server: Server
 let baseUrl: string
@@ -47,6 +48,16 @@ test('migrations can be repeated without populating the intake tables', async ()
   expect(results.rows[0].records).toBe('0')
 })
 
+test('the batch queries execute against the real schema without manufacturing rows', async () => {
+  await withTx(async (tx) => {
+    expect((await getBookingFields(tx, [])).size).toBe(0)
+    expect(await insertBookings(tx, [])).toEqual([])
+    await insertNotices(tx, [])
+    expect((await tx.query('SELECT id FROM bookings')).rowCount).toBe(0)
+    expect((await tx.query('SELECT id FROM outbox')).rowCount).toBe(0)
+  })
+})
+
 test.each([
   '/villages', '/farmers', '/requests', '/requests?state=OPEN', '/requests?state=LINKED', '/outbox',
 ])('GET %s returns an empty list on a fresh database', async (path) => {
@@ -67,6 +78,7 @@ test('malformed URLs and invalid text return client errors', async () => {
   expect((await request('/farmers?q=%00')).status).toBe(400)
   expect((await request('/outbox?booking_id=0')).status).toBe(400)
   expect((await request('/requests?state=')).status).toBe(400)
+  expect((await request('/requests?id=0')).status).toBe(400)
 })
 
 test('malformed JSON and unsupported character sets keep the API error format', async () => {

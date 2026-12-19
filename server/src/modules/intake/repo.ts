@@ -1,8 +1,8 @@
 import type { z } from 'zod'
 import { now } from '../../lib/clock.js'
-import { pool, withTx } from '../../lib/db.js'
+import { pool, withTx, type Tx } from '../../lib/db.js'
 import { ApiError } from '../../lib/errors.js'
-import type { fieldInput, farmerInput, requestInput, villageInput } from './schemas.js'
+import type { BookingInput, fieldInput, farmerInput, requestInput, villageInput } from './schemas.js'
 
 export async function listVillages() {
   const result = await pool.query('SELECT id, name, zone, factor FROM villages ORDER BY name, id')
@@ -19,11 +19,21 @@ export async function createVillage(input: z.infer<typeof villageInput>) {
   return result.rows[0]
 }
 
-export async function listRequests(state?: string) {
+export async function listRequests(state?: string, requestId?: number) {
   const result = await pool.query(
-    `SELECT id, source, phone, transcript, farmer_id, state, group_name, batch_key, created_at
-     FROM requests WHERE ($1::text IS NULL OR state = $1) ORDER BY created_at, id`,
-    [state],
+    `SELECT r.id, r.source, r.phone, r.transcript, r.farmer_id, r.state, r.group_name, r.batch_key, r.created_at,
+       COALESCE((
+         SELECT jsonb_agg(jsonb_build_object(
+           'id', b.id, 'ticket', b.ticket, 'status', b.status, 'service', b.service,
+           'farmer_id', b.farmer_id, 'field_id', b.field_id, 'rate_p', b.rate_p, 'unit', b.unit,
+           'window_start_at', b.window_start_at, 'window_end_at', b.window_end_at
+         ) ORDER BY b.id)
+         FROM bookings b WHERE b.request_id = r.id
+       ), '[]'::jsonb) AS bookings
+     FROM requests r
+     WHERE ($1::text IS NULL OR r.state = $1) AND ($2::integer IS NULL OR r.id = $2)
+     ORDER BY r.created_at, r.id`,
+    [state, requestId],
   )
   return result.rows
 }
@@ -106,4 +116,109 @@ export async function createField(input: z.infer<typeof fieldInput>) {
     )
     return result.rows[0]
   })
+}
+
+type RequestRow = { id: number; source: string; state: string; created_at: Date }
+type FieldRow = { id: number; farmer_id: number; acres: string; crop: string }
+export type Booking = { id: number; ticket: string; status: string; rate_p: number | null }
+export type NoticeKind = 'RECEIVED' | 'CONFIRMED' | 'DELAYED'
+
+export type BookingDraft = Omit<BookingInput['rows'][number], 'agreed_rate_p'> & {
+  request_id: number
+  requested_at: Date
+  crop: string
+  agreed_acres: string
+  unit: 'ACRE' | 'HOUR'
+  rate_p: number | null
+  status: 'OFFERED' | 'QUEUED'
+}
+
+export async function lockRequest(tx: Tx, requestId: number) {
+  const { rows } = await tx.query<RequestRow>(
+    'SELECT id, source, state, created_at FROM requests WHERE id = $1 FOR UPDATE', [requestId],
+  )
+  if (!rows[0]) throw new ApiError(404, 'REQUEST_NOT_FOUND', 'Request not found.')
+  return rows[0]
+}
+
+export async function getBookingFields(tx: Tx, fieldIds: number[]) {
+  const result = await tx.query<FieldRow>(
+    'SELECT id, farmer_id, acres, crop FROM fields WHERE id = ANY($1::integer[]) ORDER BY id FOR SHARE',
+    [fieldIds],
+  )
+  return new Map(result.rows.map((field) => [field.id, field]))
+}
+
+export async function insertBookings(tx: Tx, drafts: BookingDraft[]): Promise<Booking[]> {
+  // Match each returned ticket to the submitted row, even when a group has multiple services.
+  const ordered = drafts.map((draft, position) => ({ ...draft, position }))
+  const result = await tx.query<Booking>(
+    `WITH input AS (
+       SELECT * FROM jsonb_to_recordset($1::jsonb) AS row_data(
+         position integer, request_id integer, farmer_id integer, field_id integer, service text,
+         requested_at timestamptz, window_start_at timestamptz, window_end_at timestamptz,
+         crop text, rate_p integer, unit text, agreed_acres numeric, status text
+       )
+     ), saved AS (
+       INSERT INTO bookings (
+         request_id, farmer_id, field_id, service, requested_at, window_start_at, window_end_at,
+         crop, rate_p, unit, agreed_acres, status, created_at
+       )
+       SELECT request_id, farmer_id, field_id, service, requested_at, window_start_at, window_end_at,
+              crop, rate_p, unit, agreed_acres, status, $2
+       FROM input ORDER BY position
+       RETURNING id, ticket, status, rate_p, request_id, field_id, service
+     )
+     SELECT saved.id, saved.ticket, saved.status, saved.rate_p
+     FROM saved JOIN input USING (request_id, field_id, service) ORDER BY input.position`,
+    [JSON.stringify(ordered), now()],
+  )
+  return result.rows
+}
+
+export async function linkRequest(tx: Tx, requestId: number, farmerId: number | null) {
+  await tx.query("UPDATE requests SET state = 'LINKED', farmer_id = $2 WHERE id = $1", [requestId, farmerId])
+}
+
+export async function noticeExists(tx: Tx, eventKey: string) {
+  const result = await tx.query('SELECT 1 FROM outbox WHERE event_key = $1', [eventKey])
+  return Boolean(result.rowCount)
+}
+
+export async function getNoticeBooking(tx: Tx, bookingId: number) {
+  const result = await tx.query<Pick<Booking, 'ticket' | 'status'>>(
+    'SELECT ticket, status FROM bookings WHERE id = $1', [bookingId],
+  )
+  if (!result.rows[0]) throw new ApiError(404, 'BOOKING_NOT_FOUND', 'Booking not found.')
+  return result.rows[0]
+}
+
+export async function getReservedStart(tx: Tx, bookingId: number) {
+  const slot = await tx.query<{ start_at: Date }>(
+    `SELECT start_at FROM assignments WHERE booking_id = $1 AND state IN ('RESERVED','ACTIVE')`,
+    [bookingId],
+  )
+  if (!slot.rows[0]) throw new ApiError(409, 'NO_RESERVATION', 'The booking has no confirmed slot.')
+  return slot.rows[0].start_at
+}
+
+type Notice = { booking_id: number; kind: NoticeKind; body: string; event_key: string }
+
+export async function insertNotices(tx: Tx, notices: Notice[]) {
+  await tx.query(
+    `INSERT INTO outbox (booking_id, kind, body, event_key, created_at)
+     SELECT booking_id, kind, body, event_key, $2
+     FROM jsonb_to_recordset($1::jsonb) AS notice(booking_id integer, kind text, body text, event_key text)
+     ON CONFLICT (event_key) DO NOTHING`,
+    [JSON.stringify(notices), now()],
+  )
+}
+
+export async function listOutbox(bookingId?: number) {
+  const result = await pool.query(
+    `SELECT booking_id, kind, body, created_at FROM outbox
+     WHERE ($1::integer IS NULL OR booking_id = $1) ORDER BY id`,
+    [bookingId],
+  )
+  return result.rows
 }

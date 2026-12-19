@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { queryId } from '../../lib/validate.js'
 import * as repo from './repo.js'
 import { bookingInput, farmerInput, farmerSearch, fieldInput, requestInput, requestState, villageInput } from './schemas.js'
-import { createBookings, listOutbox } from './service.js'
+import { createBookings } from './service.js'
 
 export const router = Router()
 
@@ -16,7 +16,8 @@ router.post('/villages', async (req, res) => {
 
 router.get('/requests', async (req, res) => {
   const state = requestState.optional().parse(req.query.state)
-  res.json({ items: await repo.listRequests(state) })
+  const requestId = queryId.optional().parse(req.query.id)
+  res.json({ items: await repo.listRequests(state, requestId) })
 })
 
 router.post('/requests', async (req, res) => {
@@ -45,5 +46,5 @@ router.post('/requests/:id/bookings', async (req, res) => {
 
 router.get('/outbox', async (req, res) => {
   const bookingId = queryId.optional().parse(req.query.booking_id)
-  res.json({ items: await listOutbox(bookingId) })
+  res.json({ items: await repo.listOutbox(bookingId) })
 })

@@ -37,6 +37,8 @@ A normal request creates one booking. A GROUP request can include up to 20 rows 
 
 Give Teammate 2 the **booking ID**, ticket and requested time window from the same database. A queued ticket acknowledges the request. Dispatch confirms a slot when it reserves all required resources. Each teammate's local PostgreSQL database has its own IDs.
 
+If the booking response is lost, use `GET /api/requests?id={request_id}` and inspect the request's `bookings` array to recover the saved tickets. Use `GET /api/requests?state=LINKED` to list linked requests. For a group submission, check the `fields` object of a validation error for all affected row numbers. The first row has index zero.
+
 ## Run the integration checks
 
 Run `npm test` with both databases reachable. The runner compares their identities before writing and refuses to run if they match. Vitest creates a temporary schema per test file in the test database, runs the actual migrations, then removes that schema. The test user needs permission to create schemas. Checks use an ephemeral local HTTP port and empty business tables.

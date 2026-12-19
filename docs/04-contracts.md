@@ -24,13 +24,13 @@ Use these routes and examples to work in parallel. Paths below are relative to `
 | GET /health | — | {ok,db,now,mode} with 503 if database unavailable |
 | GET /villages | — | id, name, zone, factor per row |
 | POST /villages | name, zone, factor? | saved village with id. Factor is acres per bigha as a decimal string. |
-| GET /requests | ?state=OPEN | pending inbox rows |
+| GET /requests | ?state=OPEN or ?id=... | matching requests with a bookings array containing saved ticket IDs, service, status, price and time window |
 | POST /requests | source, phone, transcript?, group_name?, batch_key? | id, state |
 | GET /farmers | ?q=... | farmer rows with village and fields |
 | POST /farmers | name, phone, village_id | farmer with id |
 | POST /fields | farmer_id, village_id, label, input_qty, input_unit, crop | field with acres and applied_factor |
 | POST /requests/:id/bookings | rows array below | items with id, ticket, status, rate_p |
-| GET /outbox | ?booking_id=... optional | kind, body, created_at per preview |
+| GET /outbox | ?booking_id=... optional | booking_id, kind, body, created_at per preview |
 
 ```json
 {"rows":[{"farmer_id":11,"field_id":41,"service":"DRILL","window_start_at":"2026-06-19T08:00:00+05:30","window_end_at":"2026-06-22T18:00:00+05:30","agreed_rate_p":85000}]}
