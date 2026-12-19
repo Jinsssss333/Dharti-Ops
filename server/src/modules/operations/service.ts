@@ -96,9 +96,9 @@ export async function startJob(
   if (conflict.rowCount)
     throw new ApiError(409, 'CREW_BUSY', 'Wait for the previous job and travel to finish.')
   const result = await tx.query(
-    `INSERT INTO segments(assignment_id,started_at,meter_start)
-    VALUES ($1,$2,$3) RETURNING id AS segment_id, started_at`,
-    [assignmentId, now, meterStart],
+    `INSERT INTO segments(assignment_id,started_at,meter_start,wage_hour_p)
+    SELECT $1,$2,$3,wage_hour_p FROM operators WHERE id=$4 RETURNING id AS segment_id, started_at`,
+    [assignmentId, now, meterStart, job.operator_id],
   )
   await tx.query("UPDATE assignments SET state='ACTIVE' WHERE id=$1", [assignmentId])
   await tx.query("UPDATE bookings SET status='ACTIVE' WHERE id=$1", [job.booking_id])
@@ -123,7 +123,8 @@ async function finalise(tx: PoolClient, bookingId: number, now: Date) {
     SELECT 'REAP-'||b.id,b.request_id,b.farmer_id,b.field_id,'REAPER',$2,
       b.window_start_at,b.window_end_at,b.crop,'ACRE',b.agreed_acres,'OFFERED',b.id
     FROM bookings b WHERE b.id=$1 AND b.service='HARVEST'
-    ON CONFLICT(parent_id) DO NOTHING`,
+    ON CONFLICT(request_id,field_id,service) DO UPDATE
+      SET parent_id=excluded.parent_id WHERE bookings.parent_id IS NULL`,
     [bookingId, now],
   )
 }
