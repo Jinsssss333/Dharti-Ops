@@ -8,15 +8,17 @@
 <script type="module" src="/app.js"></script>
 </head>
 <body>
+<a class="skip" href="#content">Skip to content</a>
 <aside>
-<strong><span aria-hidden="true">☘</span> Dharti Ops</strong>
-<small>Cluster Operations</small>
+<strong><svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#17634e"/><path d="M8 24Q18 16 28 24M11 28Q18 23 25 28M18 20V15Q10 15 10 9Q18 9 18 15Q18 7 27 7Q27 15 18 15" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></svg>Dharti Ops</strong>
+<button class="finder" data-action="palette">Search <kbd>Ctrl K</kbd></button>
 <nav aria-label="Primary"></nav>
+<div class="profile"></div>
 </aside>
 <div class="workspace">
 <header><div><h1></h1><p></p></div><div class="actions"></div></header>
 <div id="notice" role="status"></div>
-<main></main>
+<main id="content" tabindex="-1"></main>
 </div>
 </body>
 </html>

@@ -15,6 +15,10 @@ const pages = {
 }
 const $ = selector => document.querySelector(selector)
 const main = $('main')
+$('.skip').onclick = event => {
+  event.preventDefault()
+  main.focus()
+}
 const escape = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const money = paise => '₹' + (paise / 100).toLocaleString('en-IN',{maximumFractionDigits:2})
 const time = value => new Date(value).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})
@@ -425,10 +429,15 @@ async function render(message=''){
   document.title=pages[page][1]+' · Dharti Ops'
   $('h1').innerHTML=icon(page)+escape(pages[page][1])
   $('header p').textContent=pages[page][2]
-  $('nav').innerHTML=allowed.map(id=>[id,pages[id]]).map(([id,[short,title]])=>
-    `<a href="#${id}" ${id===page?'aria-current="page"':''}>${icon(id)}<span>${title.split(' —')[0]}</span><b>${short}</b></a>`).join('')
-  $('header .actions').innerHTML=button(escape(user.name)+' · '+escape(user.role_name),'account')+button('Search · Ctrl K','palette')+button('↻ Refresh','refresh')+(page==='desk'?(allowed.includes('dispatch')?link('dispatch','Open dispatch'):'')+button('+ New ticket','new',true):page==='dispatch'&&allowed.includes('desk')&&can('bookings.create')?link('desk','New booking'):'')
-  $('header .actions').insertAdjacentHTML('beforeend','<span id="access-notice" aria-live="polite"></span>')
+  const labels={desk:'Bookings',dispatch:mechanic?'Availability':'Dispatch',jobs:'Field jobs',store:'Store & repairs',billing:'Billing',access:manager?'Team & access':'My access'}
+  $('nav').innerHTML=Object.keys(labels).filter(id=>allowed.includes(id)).map(id=>
+    `<a href="#${id}" ${id===page?'aria-current="page"':''}>${icon(id)}<span>${labels[id]}</span><b>${id==='access'&&!manager?'Access':pages[id][0]}</b></a>`).join('')
+  const initials=escape(user.name.trim().slice(0,1).toUpperCase())
+  $('.profile').innerHTML=button('<b>'+initials+'</b><span>'+escape(user.name)+'<small>'+escape(user.role_name)+'</small></span>','account')
+  const mobile='<div class="mobile-tools">'+button('Search','palette')+button('Account','account')+'</div>'
+  $('header .actions').innerHTML=mobile+'<span id="access-notice" aria-live="polite"></span>'+
+    button('Refresh','refresh')+(page==='desk'?button('+ New booking','new',true):'')
+  $('nav [aria-current]')?.scrollIntoView({block:'nearest',inline:'nearest'})
   showNotices(user)
   $('#notice').textContent=message
   main.innerHTML='<article role="status">Loading…</article>'
