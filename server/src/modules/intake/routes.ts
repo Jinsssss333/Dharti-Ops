@@ -1,7 +1,8 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import * as repo from './repo.js'
-import { farmerInput, fieldInput, requestInput, requestState } from './schemas.js'
+import { bookingInput, farmerInput, fieldInput, queryId, requestInput, requestState } from './schemas.js'
+import { createBookings, listOutbox } from './service.js'
 
 export const router = Router()
 
@@ -30,4 +31,15 @@ router.post('/farmers', async (req, res) => {
 
 router.post('/fields', async (req, res) => {
   res.status(201).json(await repo.createField(fieldInput.parse(req.body)))
+})
+
+router.post('/requests/:id/bookings', async (req, res) => {
+  const requestId = queryId.parse(req.params.id)
+  const items = await createBookings(requestId, bookingInput.parse(req.body))
+  res.status(201).json({ items })
+})
+
+router.get('/outbox', async (req, res) => {
+  const bookingId = queryId.optional().parse(req.query.booking_id)
+  res.json({ items: await listOutbox(bookingId) })
 })

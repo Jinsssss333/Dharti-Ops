@@ -11,7 +11,7 @@ export const requestInput = z.object({
   phone,
   transcript: z.string().trim().max(4000).optional(),
   group_name: label.optional(),
-  batch_key: label.optional(),
+  batch_key: label.refine((key) => !key.startsWith('demo:'), 'Keys beginning with demo: are reserved.').optional(),
 })
 
 export const farmerInput = z.object({ name: label, phone, village_id: id })
