@@ -136,3 +136,36 @@ export async function recordPayment(
   )
   return { replay: Boolean(previous), receipt: result.rows[0] }
 }
+
+// Deposits and damage deductions are settled separately from hire revenue.
+export async function issueRental(tx: PoolClient, rentalId: number): Promise<number> {
+  const rental = required(
+    (
+      await tx.query(
+        `
+    SELECT *, greatest(1,ceil(extract(epoch FROM due_at-issued_at)/86400))::int AS hire_days
+    FROM rentals WHERE id=$1 FOR UPDATE`,
+        [rentalId],
+      )
+    ).rows[0],
+    'Rental',
+  )
+  if (rental.state !== 'RETURNED') throw new ApiError(409, 'RENTAL_OPEN', 'Record the return first.')
+  const existing = await tx.query('SELECT id FROM invoices WHERE rental_id=$1', [rentalId])
+  if (existing.rowCount) return existing.rows[0].id
+  if ((rental.hire_days + rental.late_days) * 30000 > 1000000000)
+    throw new ApiError(422, 'INVALID_TOTAL', 'Check the rental duration.')
+  const invoice = await tx.query(
+    `INSERT INTO invoices(number,farmer_id,rental_id,issued_at,due_on)
+    VALUES ($1,$2,$3,$4,($4::timestamptz AT TIME ZONE 'Asia/Kolkata')::date) RETURNING id`,
+    ['TOOL-' + rentalId, rental.farmer_id, rentalId, rental.returned_at],
+  )
+  const invoiceId = invoice.rows[0].id
+  await tx.query(
+    `INSERT INTO invoice_lines(invoice_id,asset_id,label,qty,unit,rate_p,amount_p)
+    SELECT $1,$2,label,days,'DAY',30000,days*30000
+    FROM (VALUES ('Tool hire',$3::int),('Late return',$4::int)) AS fees(label,days) WHERE days>0`,
+    [invoiceId, rental.tool_id, rental.hire_days, rental.late_days],
+  )
+  return invoiceId
+}

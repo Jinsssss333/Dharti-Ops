@@ -19,12 +19,12 @@ afterAll(async () => {
   if (server?.listening) await server[Symbol.asyncDispose]()
 })
 
-async function request(path: string, body?: unknown) {
+async function request(path: string, body?: unknown, method = 'POST') {
   const response = await fetch(
     url + path,
     body === undefined
       ? undefined
-      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+      : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
   )
   return { status: response.status, body: await response.json() }
 }
@@ -61,7 +61,12 @@ test('two desks competing for one crew commit exactly one assignment and notice'
     operator_id: 1,
     start_at: '2090-01-02T00:45:00.000Z',
   })
-  const b = await proposal({ ...input, booking_ids: [2], override_actor: 'Desk', override_reason: 'Urgent' })
+  const b = await proposal({
+    ...input,
+    booking_ids: [2],
+    override_actor: 'Desk',
+    override_reason: 'Urgent',
+  })
   const responses = await Promise.all([a, b].map((p) => request('/dispatch/confirm', p)))
   expect(responses.map((r) => r.status).sort()).toEqual([201, 409])
   expect(responses.find((r) => r.status === 409)?.body.code).toBe('SLOT_CONFLICT')
@@ -123,7 +128,9 @@ test('rain rechecks the entire selection, rejects stale plans and preserves prio
   expect((await request('/dispatch/rain', { ...single, preview_token })).body.items).toMatchObject([
     { id: 1, status: 'QUEUED' },
   ])
-  expect((await request('/dispatch?day=' + day)).body.queue.map((b: { id: number }) => b.id)).toEqual([1, 3])
+  expect((await request('/dispatch?day=' + day)).body.queue.map((b: { id: number }) => b.id)).toEqual([
+    1, 3,
+  ])
   expect((await pool.query("SELECT * FROM outbox WHERE kind='DELAYED'")).rowCount).toBe(1)
 })
 
@@ -161,7 +168,9 @@ test('an interrupted harvest retains acreage and can reserve a replacement after
   expect((await request('/bookings/1/cancel', { reason: 'Stop' })).status).toBe(409)
   const move = { ...windowInput, assignment_ids: [replacement] }
   const { preview_token } = (await request('/dispatch/rain', move)).body
-  expect((await request('/dispatch/rain', { ...move, preview_token })).body.items[0].status).toBe('PAUSED')
+  expect((await request('/dispatch/rain', { ...move, preview_token })).body.items[0].status).toBe(
+    'PAUSED',
+  )
 })
 
 test('a missed call reaches a paid-in-part invoice through the reserved assignment', async () => {
@@ -189,7 +198,9 @@ test('a missed call reaches a paid-in-part invoice through the reserved assignme
   vi.useFakeTimers({ toFake: ['Date'] })
   try {
     vi.setSystemTime(new Date(assignment.start_at))
-    const job = await request('/assignments/' + assignment.assignment_id + '/start', { meter_start: '120' })
+    const job = await request('/assignments/' + assignment.assignment_id + '/start', {
+      meter_start: '120',
+    })
     expect(job.status).toBe(201)
     vi.setSystemTime(new Date(assignment.end_at))
     const finished = await request('/segments/' + job.body.segment_id + '/finish', {
@@ -229,4 +240,191 @@ test('a running overrun blocks the crew, and completed travel uses actual finish
   expect(
     (await proposal({ ...input, booking_ids: [2], earliest_at: day + 'T17:01:00+05:30' })).proposals,
   ).toEqual([])
+})
+
+test('tool returns keep damage outside hire revenue and block reuse until repaired', async () => {
+  await pool.query("INSERT INTO assets(code,kind,home_zone) VALUES ('SP','SPRAYER','SAN')")
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    vi.setSystemTime(new Date('2090-01-02T06:00:00+05:30'))
+    const issue = {
+      tool_id: 3,
+      farmer_id: 1,
+      deposit_p: 100000,
+      out_condition: 'OK',
+      due_at: '2090-01-03T06:00:00+05:30',
+    }
+    const rental = await request('/rentals', issue)
+    expect(rental.status).toBe(201)
+    expect((await request('/rentals', issue)).status).toBe(409)
+    vi.setSystemTime(new Date('2090-01-06T06:00:00+05:30'))
+    expect((await request('/store')).body.rentals[0].days_overdue).toBe(3)
+    const path = '/rentals/' + rental.body.id + '/return'
+    const inspection = { in_condition: 'Crack', damaged: true, damage_p: 25000 }
+    const settlement = await request(path, inspection)
+    expect(settlement.body).toMatchObject({
+      late_days: 3,
+      late_fee_p: 90000,
+      refund_p: 75000,
+      total_p: 120000,
+      condition: 'QUARANTINED',
+    })
+    expect(await request(path, inspection)).toEqual(settlement)
+    expect((await request(path, { ...inspection, damage_p: 0 })).status).toBe(409)
+    const repair = '/repairs/' + settlement.body.repair_id + '/resolve'
+    expect((await request(repair, { cost_p: 20000 })).body.condition).toBe('READY')
+    expect((await request(repair, { cost_p: 20000 })).status).toBe(200)
+    const paymentPath = '/invoices/' + settlement.body.invoice_id + '/payments'
+    const payments = await Promise.all(
+      ['a', 'b'].map((payment_key) =>
+        request(paymentPath, { payment_key, method: 'CASH', amount_p: 80000 }),
+      ),
+    )
+    expect(payments.map((r) => r.status).sort()).toEqual([201, 422])
+    expect(
+      (
+        await request(paymentPath, {
+          payment_key: 'upi',
+          method: 'UPI',
+          amount_p: 10000,
+          reference: 'receipt',
+        })
+      ).status,
+    ).toBe(201)
+    const report = await request('/reports/owner?from=2090-01-06&to=2090-01-06')
+    expect(report.body).toMatchObject({
+      billed_p: 120000,
+      collected_p: 90000,
+      outstanding_p: 30000,
+      by_village: [{ due_p: 30000 }],
+    })
+    expect(report.body.by_machine.find((a: { code: string }) => a.code === 'SP')).toMatchObject({
+      revenue_less_diesel_repairs_p: 100000,
+    })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('breakdown releases reservations and a resumed harvest bills both machines exactly once', async () => {
+  await pool.query(`
+    UPDATE bookings SET service='HARVEST',unit='ACRE',rate_p=200000;
+    INSERT INTO assets(code,kind,home_zone) VALUES ('CH1','COMBINE','SAN'),('CH2','COMBINE','SAN');
+    INSERT INTO media(storage_key,mime,bytes) VALUES ('partial','image/png',12),('final','image/png',12);
+    INSERT INTO bookings(request_id,farmer_id,field_id,service,requested_at,window_start_at,window_end_at,crop,unit,agreed_acres,status)
+    SELECT request_id,farmer_id,field_id,'REAPER',requested_at,window_start_at,window_end_at,crop,unit,agreed_acres,'OFFERED'
+    FROM bookings WHERE id=1;`)
+  const part = await request('/parts', {
+    code: 'belt',
+    name: 'Belt',
+    asset_kind: 'COMBINE',
+    on_hand: 1,
+    reorder_at: 1,
+  })
+  const first = await reserve(1)
+  await reserve(2)
+  const photos = await pool.query(
+    "SELECT id FROM media WHERE storage_key IN ('partial','final') ORDER BY id",
+  )
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    vi.setSystemTime(new Date(day + 'T06:15:00+05:30'))
+    const initial = await request('/assignments/' + first + '/start', { meter_start: '0' })
+    const report = {
+      meter_end: '1',
+      stuck_min: 0,
+      acres: '2',
+      photo_id: photos.rows[0].id,
+      decision: 'ACCEPTED',
+      note: 'Confirmed',
+      issue: 'Belt',
+      part_id: part.body.id,
+    }
+    vi.setSystemTime(new Date(day + 'T07:15:00+05:30'))
+    const path = '/segments/' + initial.body.segment_id + '/breakdown'
+    const fault = await request(path, report)
+    expect(fault.body).toMatchObject({ affected_count: 1, remaining_acres: '3.0000' })
+    expect(await request(path, report)).toEqual(fault)
+    expect((await request('/invoices')).body.items).toHaveLength(0)
+    const next = await reserve(1)
+    vi.setSystemTime(new Date(day + 'T07:30:00+05:30'))
+    const resumed = await request('/assignments/' + next + '/start', { meter_start: '0' })
+    vi.setSystemTime(new Date(day + 'T08:30:00+05:30'))
+    const finish = await request('/segments/' + resumed.body.segment_id + '/finish', {
+      meter_end: '1',
+      stuck_min: 0,
+      acres: '3',
+      photo_id: photos.rows[1].id,
+      decision: 'ACCEPTED',
+      note: 'Confirmed',
+    })
+    expect(finish.body.status).toBe('COMPLETED')
+    const invoice = await request('/invoices/' + finish.body.invoice_id)
+    expect(invoice.body.total_p).toBe(1000000)
+    expect(invoice.body.lines.map((line: { amount_p: number }) => line.amount_p)).toEqual([
+      400000, 600000,
+    ])
+    expect((await pool.query('SELECT id FROM bookings WHERE parent_id=1')).rowCount).toBe(1)
+    const resolvePath = '/repairs/' + fault.body.repair_id + '/resolve'
+    expect((await request(resolvePath, { cost_p: 10000 })).status).toBe(200)
+    expect((await request(resolvePath, { cost_p: 10000 })).status).toBe(200)
+    expect((await request('/store')).body.parts[0].on_hand).toBe(0)
+    expect((await request('/emis', { asset_id: 1, due_on: day, amount_p: 50000 })).status).toBe(201)
+    expect((await request('/claims', { asset_id: 3, basis_p: 1000000 })).status).toBe(201)
+    const owner = await request('/reports/owner?from=' + day + '&to=' + day)
+    expect(owner.body).toMatchObject({
+      outstanding_p: 1000000,
+      payroll: [{ estimated_pay_p: 20000 }],
+      claims: [{ claim_p: 400000 }],
+      emis: [{ amount_p: 50000 }],
+    })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('a scheduled service takes the asset out of circulation until the next meter target is recorded', async () => {
+  const asset = await request('/assets', {
+    code: 'WP',
+    kind: 'PUMP',
+    home_zone: 'SAN',
+    meter: '20',
+    next_service: '18',
+  })
+  expect(asset.status).toBe(201)
+  const service = await request('/repairs', { asset_id: asset.body.id, issue: 'Scheduled service' })
+  expect(service.status).toBe(201)
+  const store = await request('/store')
+  expect(store.body.service_due).toHaveLength(1)
+  expect(store.body.tools[0].available).toBe(false)
+  const path = '/repairs/' + service.body.id + '/resolve'
+  expect((await request(path, { cost_p: 0, next_service: '19' })).status).toBe(422)
+  expect((await request(path, { cost_p: 0, next_service: '40' })).body.condition).toBe('READY')
+  expect((await request('/store')).body.service_due).toHaveLength(0)
+})
+
+test('owner tracking keeps repayments and claim stages independent of operating revenue', async () => {
+  const asset = await request('/assets', {
+    code: 'CH-01',
+    kind: 'COMBINE',
+    home_zone: 'SAN',
+    meter: '0',
+  })
+  const claim = await request('/claims', { asset_id: asset.body.id, basis_p: 250000 })
+  const path = '/claims/' + claim.body.id
+  expect((await request(path, { stage: 'DISBURSED' }, 'PATCH')).status).toBe(409)
+  for (const stage of ['INSPECTION', 'SANCTIONED', 'DISBURSED']) {
+    expect((await request(path, { stage }, 'PATCH')).body.stage).toBe(stage)
+  }
+  const emi = await request('/emis', { asset_id: 1, due_on: day, amount_p: 30000 })
+  const pay = '/emis/' + emi.body.id + '/pay'
+  const first = await request(pay, {})
+  expect(first.body.paid_at).toBeTruthy()
+  expect(await request(pay, {})).toEqual(first)
+  expect((await request('/reports/owner?from=' + day + '&to=' + day)).body).toMatchObject({
+    billed_p: 0,
+    collected_p: 0,
+    outstanding_p: 0,
+    claims: [{ stage: 'DISBURSED', claim_p: 100000 }],
+  })
 })

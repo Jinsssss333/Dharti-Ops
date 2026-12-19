@@ -110,3 +110,23 @@ M1 exports `Tx = PoolClient` and `withTx<T>(fn: (tx: Tx) => Promise<T>): Promise
 | M4 finance/service.ts | `issueBooking(tx, bookingId): Promise<number>` and `issueRental(tx, rentalId): Promise<number>` calculate and return a unique invoice ID from saved data. No network calls. |
 
 **Coordination** — M3 obtains the gate before reading assignments for any change. In a breakdown lock all affected booking rows in order before locking the asset. Store the repair and call M2 in the same transaction. M2 must avoid importing M3 code. M3 closes assignments on ordinary finish, sets COMPLETED before calling M4 once all productive segments are accepted, and inserts the unique reaper offer on harvest completion. If older disputed work remains, hold the booking in DISPUTED on final finish. Review of a paused partial segment clears only that decision. Resume still requires a new assignment. M4 has no dependency on the other routers.
+
+## Store and finance additions · migration 005
+
+Paths use the same `/api` prefix. Money is integer paise. Apply `npm run db:migrate` before restarting the API.
+
+| Method and path | Request fields | Behaviour |
+|---|---|---|
+| POST /assets | code, kind, home_zone, meter, next_service? | Register inventory. Meter is required for tractors and combines. |
+| POST /operators | code, name, home_zone, wage_hour_p, available? | Register the operator for dispatch. |
+| POST /parts | code, name, asset_kind, on_hand, reorder_at | Create a stock item. |
+| PATCH /parts/:id | expected_on_hand, on_hand, reorder_at? | Reject a stale count with 409. |
+| POST /repairs | asset_id, issue, part_id? | Block a free asset for maintenance. An assigned machine uses the breakdown route. |
+| POST /emis | asset_id, due_on, amount_p | Register a tractor instalment. |
+| POST /emis/:id/pay | Empty | Record the first payment time. |
+| POST /claims | asset_id, basis_p, percent? | Register one claim per combine. Default percentage is 40. |
+| PATCH /claims/:id | stage | Advance APPLIED → INSPECTION → SANCTIONED → DISBURSED. |
+
+The owner report uses inclusive India dates. It returns period revenue and collections, outstanding invoices at period end, current claim stages and instalments due within the period. Machine contribution deducts fuel and repairs. Estimated pay uses elapsed time on closed segments at the hourly rate captured on start. Older segments use the operator's current rate. Utilization uses 12 hours per calendar day for tractors and combines.
+
+Tool checkout requires a 100000 paise deposit. Return invoices charge 30000 paise per started 24 hours of scheduled hire and separately per started late day. Damage reduces the deposit refund. A damaged return creates a repair and quarantines the tool. Resolving a repair with a linked part consumes one unit once.
