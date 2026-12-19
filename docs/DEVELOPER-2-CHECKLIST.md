@@ -1,6 +1,6 @@
 # Developer 2 · Dispatch checklist
 
-Reviewed against `dev` at `c1b6591`. The [backend kickoff](BACKEND-KICKOFF.md) defines current scope. The [database rules](02-database.md), [workflows](03-workflows.md) and [API contracts](04-contracts.md) define scheduling behavior. React, demo seeds and the generated Rain Rush queue are deferred or retired.
+Includes dispatch fixes through 7f2c58c based on `dev` at `cf46273`. The [backend kickoff](BACKEND-KICKOFF.md) defines current scope. The [database rules](02-database.md), [workflows](03-workflows.md) and [API contracts](04-contracts.md) define scheduling behavior. React, demo seeds and the generated Rain Rush queue are deferred or retired.
 
 ## Implemented
 
@@ -14,19 +14,16 @@ Reviewed against `dev` at `c1b6591`. The [backend kickoff](BACKEND-KICKOFF.md) d
 - [x] Export `interruptCrew` and expose `GET /api/recovery`. The integration test calls the helper directly, retains two completed acres out of five and reserves another combine.
 - [x] Verify the HTTP handoff in an isolated database from missed call to assignment, start, finish and payment retry. Four engine hours and one excluded hour produce ₹3,000 billed and ₹2,000 due after one ₹1,000 payment.
 
-## Open dispatch work
+## Dispatch regression checks
 
-- [ ] **Allow rescheduling after a blocked start.** When operations returns `CREW_BUSY` at or after the planned start, the assignment remains RESERVED. The [rain handler](../server/src/modules/dispatch/recovery.ts) rejects it as no longer future. Cancellation loses the original ticket. Add a safe release and requeue path with a delay notice. Test that ACTIVE work cannot be moved and a repeated release cannot duplicate notices.
-- [ ] **Clarify free counts near shift end.** With a reservation ending at 17:50 and 15 minutes of travel, the [board](../server/src/modules/dispatch/planner.ts) counts a free crew even though the planner rejects a one-minute job before 18:00. Exclude resources that cannot reach any zone before close, or clearly distinguish idle counts from feasible crews. Add a regression test.
-- [ ] **Cover remaining scheduling boundaries.** Test DRILL matching, travel across dates, following commitments and persistence of override actor and reason. Existing tests cover rotavator and harvest, concurrent confirmation, overrun and actual finish time.
+- [x] Requeue one blocked or missed start through the delay preview and confirmation. Keep ticket priority and prior work, protect ACTIVE jobs and reject stale retries without duplicate notices.
+- [x] Exclude resources that cannot reach any zone and work for one minute before closing or travelling to the next commitment.
+- [x] Verify overnight travel, directional travel to following reservations, exact arrival boundaries and override actor and reason persistence.
+- [x] Confirm five distinct tractor, drill and operator crews for 20 eligible intake tickets. Fifteen tickets remain queued.
+- [x] All 37 tests passed with isolated PostgreSQL databases. See the [boundary tests](../tests/integration/dispatch-boundaries.test.ts).
 
-## Shared handoff
+## Joint checks and live handoff
 
-- [ ] **Developer 3** — Connect `POST /api/segments/:id/breakdown` to `interruptCrew` using the same transaction. Verify rollback and replacement through HTTP together.
-- [ ] **Developer 2 with intake and field operations** — Verify actual assets, operators and travel pairs in the team database. Unconfigured pairs default to 45 minutes. Reserve a real intake ticket and pass the assignment ID to Developer 3. The isolated test does not establish a live handoff. See the [dispatch guide](../server/src/modules/dispatch/README.md).
-
-## Verification record
-
-- [x] `npm run build` passed. `npm test` passed all 25 tests, including seven [dispatch integration tests](../tests/integration/dispatch.test.ts), using temporary PostgreSQL 16 databases.
-- [x] The reviewed dev branch matched origin/dev. Git reported no unmerged paths, tracked conflict markers or whitespace errors in the dispatch changes.
-- [x] Separate checks reproduced the late-release rejection with a stubbed reservation and the free-count discrepancy with an in-memory calendar. These checks are outside the 25-test suite.
+- [x] Tested a temporary combination with Developer 3's operations branch at 32cf440. All 37 tests passed, including the split harvest, one linked offer, damaged tool settlement and a rollback check. Forcing the second delay notice to fail rolled back both releases, all notices, the repair, segment and meter changes. Retrying after removing the fault succeeded.
+- [x] Operations merged into dev at cf46273. The integrated build and all 37 tests passed with the rollback check included permanently.
+- [ ] Shared environment sign-off requires configured team database access and an authorized booking. Confirm the fleet and travel data with Developer 1, reserve the agreed window and give Developer 3 the assignment ID. No live records were changed. See the [dispatch guide](../server/src/modules/dispatch/README.md).

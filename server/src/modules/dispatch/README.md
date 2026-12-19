@@ -12,7 +12,7 @@ Use SAN, DEP, MHO, HAT or RAU for zones. Calendar writers acquire the transactio
 
 ## Reserve and start
 
-1. Read `GET /api/dispatch?day=YYYY-MM-DD` for the requested date in India. Queue order is original request time, then booking ID. Free counts indicate resources with shift time left. A preview checks the specific trip and duration.
+1. Read `GET /api/dispatch?day=YYYY-MM-DD` for the requested date in India. Queue order is original request time, then booking ID. Free counts include individual resources that can reach at least one zone, work for one minute and still reach the next commitment before it starts. Preview a ticket to check the full crew, destination and duration.
 2. Send `booking_ids`, `minutes` and an offset timestamp `earliest_at` to `POST /api/dispatch/preview`. The local date of that timestamp selects the shift. Use a new date to try another day. Include both `override_actor` and `override_reason` to skip an eligible ticket.
 3. Review `waiting`. Send the original input plus exactly `proposals` and `preview_token` to `POST /api/dispatch/confirm`. A 409 requires a fresh preview. Each wave uses distinct crews starting together.
 4. Give field operations the returned `assignments[].assignment_id`. Use the saved meter and wait for the slot before calling `POST /api/assignments/{id}/start`.
