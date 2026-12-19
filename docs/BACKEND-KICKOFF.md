@@ -12,7 +12,7 @@ Developer 1 registers the routes and owns shared files. Developer 2 exposes cale
 
 ## First integration
 
-1. Start the API and run the migrations in order on a dedicated local database.
+1. Run the migrations on a dedicated local database, then start the API. Register the fleet and operators and configure travel times.
 2. Create a missed-call request, link a saved field and create a queued rotavator booking.
 3. Reserve a tractor, rotavator and operator. Confirm a competing request for the same slot returns 409.
 4. Start at meter 120 and finish at 124 with 60 minutes of excluded engine-running downtime. Verify four engine hours and a ₹3,000 invoice for three billable hours.
@@ -20,7 +20,7 @@ Developer 1 registers the routes and owns shared files. Developer 2 exposes cale
 
 Use real records and the system clock. Start empty and register villages, farmers and fields as information becomes available. The example figures above describe the billing calculation. The prototype fixtures and generated Rain Rush queue in the reference documents are retired. Dispatch should use actual queued bookings.
 
-Add rain and recovery, diesel and photo evidence, tool returns and owner reports in that order as time permits. Developer 1 can take tool returns once intake is stable. Coordinate any changes to migration 003 with developer 3. React work is deferred for this phase.
+The API includes rain and recovery, diesel and photo evidence, tool returns and owner reports. Apply migrations through 006 before integration. React work is deferred for this phase. See [remaining work](REMAINING-WORK.md) for shared-environment checks.
 
 ## Reference files
 

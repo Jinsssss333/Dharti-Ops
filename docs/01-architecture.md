@@ -4,7 +4,7 @@
 
 **Goal** — Start with a missed call. End with one paid or partially paid invoice and an owner who can explain where the balance came from. Prove that the same system can handle a five-day rush and a machine failure.
 
-**Scope** — Four developers, one laptop running the service, one PostgreSQL database, English UI, synthetic records and an operator phone on the same private network. All paths, scripts, schema and interfaces below are proposed. The Markdown pack is the design deliverable.
+**Current scope** — Three developers share one Express API and PostgreSQL database. The application uses the system clock and starts with empty business tables. See the [backend kickoff](BACKEND-KICKOFF.md) for ownership. The diagram, client tree and UI choices below describe the proposed interface for a later phase.
 
 ## 1 · Deployment
 
@@ -29,7 +29,7 @@ flowchart TB
   L --> I
 ```
 
-Use one Express process and one connection pool. Shared functions can use the same transaction across modules. A single deployment keeps phone testing simple. A separate Vite dev server is useful for fast edits, with a proxy for `/api`. The demo uses the built client served by Express. Independent services would add deployment steps and complicate completion plus billing. A frontend/backend team split would put all four demos behind the same API handoff. Each member instead owns a feature across UI, API, SQL and tests.
+Use one Express process and one connection pool. Shared functions can use the same transaction across modules. A single deployment keeps phone testing simple. A separate Vite dev server is useful for fast edits, with a proxy for `/api`. The proposed deployment would serve the built client from Express. Independent services would add deployment steps and complicate completion plus billing. A frontend/backend team split would put all four demos behind the same API handoff. Each member instead owns a feature across UI, API, SQL and tests.
 
 ## 2 · Technology choices
 
@@ -85,13 +85,14 @@ Dharti-Ops/
 │           ├── operations/            (M3)
 │           └── finance/               (M4)
 ├── database/
-│   ├── migrate.ts / seed.ts            (M1 runners)
-│   ├── migrations/
-│   │   ├── 001_intake.sql             (M1)
-│   │   ├── 002_dispatch.sql           (M2)
-│   │   ├── 003_operations.sql         (M3)
-│   │   └── 004_finance.sql            (M4)
-│   └── seeds/{01_intake,02_dispatch,03_operations,04_finance}.sql
+│   ├── migrate.ts / runner.ts            (M1 runners)
+│   └── migrations/
+│       ├── 001_intake.sql             (M1)
+│       ├── 002_dispatch.sql           (M2)
+│       ├── 003_operations.sql         (M3)
+│       ├── 004_finance.sql            (M4)
+│       ├── 005_store_finance.sql
+│       └── 006_finish_variance.sql
 ├── uploads/                           (ignored, outside public files)
 └── tests/
     ├── integration/{intake,dispatch,operations,finance}.test.ts
@@ -108,41 +109,17 @@ In each client feature create an `index.ts` exporting named screens, an `api.ts`
 4. Use query keys starting with `intake`, `dispatch`, `operations`, `finance`. After changes, invalidate affected prefixes. Refetch on focus elsewhere. Never optimistically label a booking confirmed or a payment collected.
 5. A role selector controls navigation only. Use synthetic names, phone numbers and photos on a private hotspot. Do not expose the demo to the internet. A real deployment needs identity, permissions, secured transport, retention rules and a reviewed tax policy.
 
-## 5 · Local run contract for M1 to implement
+## 5 · Run the backend locally
 
-Example settings for a dedicated local environment. Keep secrets in an ignored file. Use separate database names for tests.
+Follow the [root setup instructions](../README.md) for Node.js 24, PostgreSQL and `.env`. Create separate application and test databases. Run `npm ci` and `npm run db:migrate` from the repository root. The migration ledger tracks applied filenames. Migrations create the schema and leave business tables empty on a fresh install.
 
-```dotenv
-PORT=5000
-DATABASE_URL=postgresql://localhost:5432/dharti_demo
-TEST_DATABASE_URL=postgresql://localhost:5432/dharti_test
-UPLOAD_DIR=./uploads
-DEMO_MODE=true
-DEMO_START=2026-06-18T10:00:00+05:30
-TZ=Asia/Kolkata
-```
+Use `npm run dev` for watch mode or `npm run build` followed by `npm start` for the compiled server. Check `GET /api/health` on `http://127.0.0.1:5000`. Register villages, farmers, fields, assets and operators before dispatch. See the [dispatch guide](../server/src/modules/dispatch/README.md) for travel setup.
 
-After the scaffold exists and the empty databases have been created, the intended commands are:
-
-```sh
-npm ci
-npm run db:migrate
-npm run db:seed
-npm run dev
-# For rehearsal, stop dev first
-npm run build
-npm start
-```
-
-`db:migrate` tracks applied filenames. The seed runner upserts stable demo entities and leaves entered work untouched. Load each scenario once. For another rehearsal use a fresh dedicated demo DB. Reject test runs if the two database URLs point at the same database. `npm test` runs Vitest. `npm run test:e2e` uses a separately seeded server on port 5001 against the test DB.
-
-**Phone check** — Bind Express to the private interface or 0.0.0.0 for the demo. Open `http://<laptop-LAN-IP>:5000/operator` and refresh the deep link. Use relative API URLs. If Wi-Fi isolates devices, switch to a private hotspot or a second browser context at 390 px. File selection must work even if direct camera capture is unavailable.
+Run `npm test` with both databases reachable. The runner checks their identities and creates temporary schemas for fixtures in the test database.
 
 ## 6 · Clock and commercial defaults
 
-M1 exports `now(): Date` from `server/src/lib/clock.ts`. In demo mode start at DEMO_START plus elapsed process time. Display “Demo clock” with the date on every workspace. Seed once using that same start. Pin day one to 18 June for WET-01 and HAR-01, day two for the rush. Seed WET-01 from 06:00 to 11:00 on TR-01 with RV-01 and OP-07. For this already-started fixture the crew was on site at 06:00. HAR-01 runs from 09:00 to 11:00 on CH-01 with OP-08. Three future CH-01 slots in the same zone start at 11:30, 13:30 and 15:30 for one hour each. Use different operators for later jobs. Leave CH-02, TR-02 and RV-02 free. Set TR-02 to 120 for a repeatable calculation test. During the continuous smoke test use simulated readings and disclose the compressed time. Seed the overdue rental relative to the same clock.
-
-Pass the clock explicitly to time-sensitive SQL, including request priority, overdue checks and reports. Use real time outside demo mode. For a live start use the current minute and a window containing it. Avoid restarting the demo server mid-story because elapsed time would reset. Rehearse from a fresh seeded database after a restart. Use a fixed test clock in integration tests.
+`now(): Date` in `server/src/lib/clock.ts` reads the system clock. Pass that clock to time-sensitive SQL for request priority, overdue checks and reports. Dispatch shifts and owner report dates use Asia/Kolkata. Tests can control the clock within their own process.
 
 | Service | Powered asset | Implement | Operator | Default rate in paise |
 |---|---|---|---|---:|

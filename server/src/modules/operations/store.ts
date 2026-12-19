@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { timestamp, text } from '../../lib/validate.js'
+import { timestamp, text, zone as home_zone } from '../../lib/validate.js'
 import type { FieldDependencies } from '../field-api.js'
 import { ApiError, decimal, id, note, pathId, required } from '../validation.js'
 import { issueRental } from '../finance/service.js'
@@ -26,7 +26,6 @@ const resolveRepair = z.strictObject({
 const stock = z.int().min(0).max(2147483647)
 const assetKind = z.enum(['TRACTOR', 'ROTAVATOR', 'DRILL', 'COMBINE', 'REAPER', 'SPRAYER', 'PUMP'])
 const code = text.min(1).max(80)
-const home_zone = z.enum(['SAN', 'DEP', 'MHO', 'HAT', 'RAU'])
 const part = z.strictObject({
   code,
   name: note,

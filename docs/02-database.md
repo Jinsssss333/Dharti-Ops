@@ -59,8 +59,8 @@ Index bookings on (status, requested_at, id) and (farmer_id, created_at). Index 
 | Table | Columns and constraints |
 |---|---|
 | assets | code UNIQUE, kind TRACTOR/ROTAVATOR/DRILL/COMBINE/REAPER/SPRAYER/PUMP, condition READY/BROKEN/SERVICE/QUARANTINED, meter, next_service?, home_zone. Engine meter applies only to powered assets. |
-| operators | name, code UNIQUE, wage_hour_p, home_zone, available boolean. Availability covers the whole demo day. |
-| travel | from_zone, to_zone, minutes. Composite PK (from_zone,to_zone), values 15/30/45. Seed all 25 pairs. |
+| operators | name, code UNIQUE, wage_hour_p, home_zone, available boolean. Availability applies until staff update the flag. |
+| travel | from_zone, to_zone, minutes. Composite PK (from_zone,to_zone), values 15/30/45. Configure all 25 directed pairs. Missing pairs use 45 minutes. |
 | assignments | booking_id → bookings, power_id → assets, implement_id? → assets, operator_id → operators, start_at, end_at, zone, travel_min, reason, state RESERVED/ACTIVE/FINISHED/INTERRUPTED/RELEASED. CHECK end_at > start_at and power_id distinct from implement_id. |
 
 Partial unique index on assignments(booking_id) WHERE state IN ('RESERVED','ACTIVE'). Index each of power_id, implement_id, operator_id with start_at and end_at. Enforce disjoint role types for assets in the service. Lock either role by the same asset ID. Do not use an asset's physical condition to represent future availability.
@@ -95,12 +95,18 @@ In 003 also add `assignments.release_repair_id` as a nullable FK to repairs, ind
 | invoices | number UNIQUE, farmer_id → farmers, booking_id? UNIQUE → bookings, rental_id? UNIQUE → rentals, issued_at, due_on, tax_p DEFAULT 0. CHECK num_nonnulls(booking_id,rental_id)=1. Verify matching farmer in service. |
 | invoice_lines | invoice_id → invoices, segment_id? → segments, asset_id? → assets, label, qty, unit, rate_p, amount_p. One line per accepted segment or tool fee. Preserve original labels and amounts. |
 | payments | invoice_id → invoices, amount_p > 0, method CASH/UPI, reference?, paid_at, payment_key UNIQUE. UPI requires a nonblank reference with a unique partial index. |
-| emis (stretch) | asset_id → assets, due_on, amount_p, paid_at? |
-| claims (stretch) | asset_id → assets, basis_p, percent, stage APPLIED/INSPECTION/SANCTIONED/DISBURSED. Demo percent 40. |
+| emis (005) | asset_id → assets, due_on, amount_p, paid_at? |
+| claims (005) | asset_id → assets, basis_p, percent, stage APPLIED/INSPECTION/SANCTIONED/DISBURSED. Demo percent 40. |
 
 Index invoices(farmer_id,due_on), invoice_lines(invoice_id), payments(invoice_id). Compute invoice totals and payment totals **in separate grouped subqueries** before joining. Otherwise two lines and two payments double both totals. Include tax once. Derive PAID, PARTIAL or UNPAID. Group balances by farmer home village. Render one statement with itemized job invoices. A deposit is held money and never rental revenue.
 
-## Shared fixture contract
+## 006 · Finish retries
+
+`segments.finish_variance_confirmed` captures the area confirmation at finish. Later acceptance updates the effective `variance_confirmed` flag. Migration 006 copies known original values. For previously accepted disputes with a true combined flag, the original value is unknown. A retry of those records can supply either flag, and all readings, photo, original decision and note must still match.
+
+## Retired prototype fixtures
+
+The following examples describe the original scenarios. Use the [current setup](../README.md) for live data and the isolated integration tests for repeatable checks.
 
 | Code or data | Why it exists |
 |---|---|
@@ -110,5 +116,3 @@ Index invoices(farmer_id,due_on), invoice_lines(invoice_id), payments(invoice_id
 | WET-01, HAR-01, TOOL-01 | Booking tickets WET-01 and HAR-01. TOOL-01 is a seed lookup label for SP-01's open rental, identified by the asset code. |
 | CH-01 meter 580, service due 500, BELT stock 0 | Breakdown scenario uses a seeded active job. Flag the existing overdue service. Exclude broken machines from all new slots. |
 | RUSH-01…20 | Unique scenario keys created by the demo action. Keep rain, harvest and wet-soil examples on separate dates or use separate seeded databases. |
-
-Seed bookings before assignments, assignments before work and work before finance. Use the server demo clock in the architecture and display the selected date explicitly. Seed historical starts for active jobs. Do not move the host system clock. Developers may pick exact synthetic names, styling, test dates and chart types.

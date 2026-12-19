@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { id, text, timestamp } from '../../lib/validate.js'
+import { id, text, timestamp, zone } from '../../lib/validate.js'
 
 const label = text.min(1).max(200)
 const phone = text.regex(/^\+?[0-9 ()-]{5,30}$/, 'Enter a phone number.')
@@ -17,7 +17,7 @@ export const requestInput = z.object({
 
 export const villageInput = z.strictObject({
   name: label,
-  zone: z.enum(['SAN', 'DEP', 'MHO', 'HAT', 'RAU']),
+  zone,
   factor: z.string().regex(/^\d{1,4}(\.\d{1,8})?$/).refine((value) => Number(value) > 0).nullish(),
 })
 

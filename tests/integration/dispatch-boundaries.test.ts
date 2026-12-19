@@ -2,7 +2,8 @@ import { once } from 'node:events'
 import type { Server } from 'node:http'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { createApp } from '../../server/src/app.js'
-import { pool } from '../../server/src/lib/db.js'
+import { pool, withTx } from '../../server/src/lib/db.js'
+import { migrate } from '../../database/runner.js'
 import type { Proposal } from '../../server/src/modules/dispatch/schemas.js'
 
 let server: Server
@@ -270,4 +271,86 @@ test('failure on the second breakdown notice rolls back the whole crew change', 
   })
   expect((await pool.query('SELECT * FROM segments')).rows[0].ended_at).toBeNull()
   expect((await api(path, { ...report, stuck_min: 0 })).affected_count).toBe(2)
+})
+
+test('shared phone search distinguishes farmers and a bad group row leaves no tickets', async () => {
+  const phone = '1234567890'
+  const other = await api('/farmers', { name: 'Second farmer', phone, village_id: 1 }, 201)
+  const matches = await api('/farmers?q=' + phone)
+  expect(matches.items).toMatchObject([{ id: 1 }, { id: other.id }])
+  const field = await api('/fields', {
+    farmer_id: other.id, village_id: 1, label: 'South', input_qty: '3', input_unit: 'ACRE', crop: 'Rice',
+  }, 201)
+  const group = await api('/requests', { source: 'GROUP', phone }, 201)
+  const path = '/requests/' + group.id + '/bookings'
+  const row = { ...newWindow, farmer_id: 1, field_id: 1, service: 'DRILL' }
+  const result = await api(path, { rows: [row, { ...row, field_id: field.id }] }, 422)
+  expect(result.fields['rows.1.field_id']).toBeTruthy()
+  expect((await api('/requests?id=' + group.id)).items).toMatchObject([{ state: 'OPEN', bookings: [] }])
+  expect((await api('/outbox')).items).toEqual([])
+  const saved = await api(path, { rows: [row, { ...row, farmer_id: other.id, field_id: field.id }] }, 201)
+  expect(saved.items).toHaveLength(2)
+  expect((await api('/outbox')).items).toHaveLength(2)
+})
+
+async function startFirstJob() {
+  await pool.query("INSERT INTO media(storage_key,mime,bytes) VALUES ('proof','image/png',100)")
+  const assignment = await reserve(1)
+  vi.setSystemTime(new Date(at('06:15')))
+  const job = await api('/assignments/' + assignment + '/start', { meter_start: '0' }, 201)
+  vi.setSystemTime(new Date(at('07:15')))
+  return '/segments/' + job.segment_id
+}
+
+const disputed = {
+  meter_end: '1', stuck_min: 0, acres: '3', photo_id: 1, decision: 'DISPUTED', note: 'Check area',
+}
+
+test('accepting an area difference preserves the original finish and one paid balance', async () => {
+  await pool.query('UPDATE bookings SET agreed_acres=7.5 WHERE id=1')
+  const segment = await startFirstJob()
+  const finish = segment + '/finish'
+  expect(await api(finish, disputed)).toMatchObject({ status: 'DISPUTED', invoice_id: null })
+  const accept = segment + '/accept'
+  const ack = { note: 'Area checked', variance_confirmed: true }
+  expect((await api(accept, { note: ack.note }, 422)).code).toBe('AREA_VARIANCE')
+  const accepted = await api(accept, ack)
+  expect(accepted).toMatchObject({ decision: 'ACCEPTED', status: 'COMPLETED', booking_id: 1 })
+  expect(await api(accept, ack)).toEqual(accepted)
+  const invoice = '/invoices/' + accepted.invoice_id
+  await api(invoice + '/payments', { method: 'CASH', amount_p: 25000, payment_key: 'part' }, 201)
+  // A later job has moved the meter. A retry must never write it back.
+  await pool.query('UPDATE assets SET meter=2 WHERE id=1')
+  expect(await api(finish, disputed)).toMatchObject({ status: 'COMPLETED', invoice_id: accepted.invoice_id })
+  for (const change of [{ meter_end: '2' }, { acres: '4' }, { variance_confirmed: true }]) {
+    expect((await api(finish, { ...disputed, ...change }, 409)).code).toBe('ALREADY_CLOSED')
+  }
+  expect((await pool.query('SELECT meter FROM assets WHERE id=1')).rows[0].meter).toBe('2.0000')
+  expect((await api('/invoices?booking_id=1')).items).toHaveLength(1)
+  expect(await api(invoice)).toMatchObject({ total_p: 100000, paid_p: 25000, due_p: 75000 })
+})
+
+test('upgrading an older accepted dispute permits the original retry but rejects changed readings', async () => {
+  const segment = await startFirstJob()
+  await api(segment + '/finish', disputed)
+  const accepted = await api(segment + '/accept', { note: 'Checked', variance_confirmed: true })
+  // Recreate the pre-006 schema, which kept only the combined confirmation flag.
+  await pool.query(`
+    ALTER TABLE segments DROP COLUMN finish_variance_confirmed;
+    DELETE FROM schema_migrations WHERE filename='006_finish_variance.sql'`)
+  expect((await api('/health', undefined, 503)).db).toBe(true)
+  expect(await withTx(migrate)).toEqual(['006_finish_variance.sql'])
+  expect((await api('/health')).ok).toBe(true)
+  expect((await api(segment + '/finish', disputed)).invoice_id).toBe(accepted.invoice_id)
+  await api(segment + '/finish', { ...disputed, meter_end: '3' }, 409)
+})
+
+test('accepting disputed partial work leaves the booking paused without an invoice', async () => {
+  const segment = await startFirstJob()
+  const report = { ...disputed, issue: 'Belt broke' }
+  expect(await api(segment + '/breakdown', report)).toMatchObject({ remaining_acres: '2.0000' })
+  const ack = { note: 'Partial work confirmed' }
+  const accepted = await api(segment + '/accept', ack)
+  expect(accepted).toEqual({ decision: 'ACCEPTED', booking_id: 1, status: 'PAUSED', invoice_id: null })
+  expect(await api(segment + '/accept', ack)).toEqual(accepted)
 })

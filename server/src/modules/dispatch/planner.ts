@@ -1,8 +1,8 @@
+import { zone } from '../../lib/validate.js'
 import type { Booking, Calendar, Slot } from './repo.js'
 import type { Proposal, RequestPlan } from './schemas.js'
 
 const minute = 60_000
-const zones = ['SAN', 'DEP', 'MHO', 'HAT', 'RAU']
 export const localDay = (ms: number) => new Date(ms + 330 * minute).toISOString().slice(0, 10)
 export const shiftStart = (day: string) => Date.parse(day + 'T06:00:00+05:30')
 const live = (s: Slot) => s.state === 'RESERVED' || s.state === 'ACTIVE'
@@ -46,8 +46,8 @@ export function availability(data: Calendar, day: string, now: number) {
     if (scheduleFrom >= close || (last && +last.end_at >= close)) reason ??= 'No shift time left'
     if (
       !reason &&
-      !zones.some((zone) => {
-        const { start, limit } = arrival(zone)
+      !zone.options.some((destination) => {
+        const { start, limit } = arrival(destination)
         return start + minute <= limit
       })
     )
