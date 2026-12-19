@@ -106,13 +106,13 @@ export function plan(data: Calendar, input: RequestPlan, now: number) {
           const legs = [power, driver, ...(tool ? [tool] : [])].map((r) => r.arrival(b.zone))
           const start = Math.max(earliest, +b.window_start_at, ...legs.map((l) => l.start))
           const time = wave ?? start
+          const travel = Math.max(...legs.map((l) => l.minutes))
           if (
             time < start ||
-            time >= bestTime ||
+            time > bestTime || (time === bestTime && travel >= (best?.travel_min ?? Infinity)) ||
             time + duration > Math.min(+b.window_end_at, ...legs.map((l) => l.limit))
           )
             continue
-          const travel = Math.max(...legs.map((l) => l.minutes))
           bestTime = time
           best = {
             booking_id: b.id,

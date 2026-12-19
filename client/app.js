@@ -160,11 +160,21 @@ function setup(villages, farmers, village, farmer) {
     '</div><div class="actions">'+steps+'</div></section>'+
     panels+saved+'</article>'
 }
+const dictation=name=>window.SpeechRecognition||window.webkitSpeechRecognition?
+  button('Dictate in English','dictate:'+name)+'<small>Your browser may process speech online. Use only with consent.</small>':''
 function desk({requests,farmers,villages}){
   const open = requests.filter(r=>r.state==='OPEN' && r.source!=='GROUP')
   const recent = requests.flatMap(r=>r.bookings).reverse().slice(0,10)
-  const inbox = card('Calls and requests',list(open,r=>row(r.phone,r.source+' · '+time(r.created_at),button('Book','use:'+r.id)),'No missed calls or requests')+
-    fold('Log a call',form('call',field('Phone','phone','tel')+select('Source','source',['MISSED','CALL','VOICE'],'MISSED'),'Save request')),badge(open.length+' open'))
+  const digits=phone=>phone.replace(/\D/g,'').replace(/^91(?=\d{10}$)/,'')
+  const inbox = card('Calls and requests',list(open,r=>{
+    const matches=farmers.filter(f=>digits(f.phone)===digits(r.phone))
+    return row(r.phone,r.source+' · '+time(r.created_at)+(r.transcript?' · '+r.transcript:''),
+      !matches.length?button('Use request','use:'+r.id):'')+
+      matches.map(f=>row(f.name+' · '+f.village_name,(f.fields.map(p=>p.label).join(', ')||'No fields')+' · Khata '+money(f.khata_p),
+        button('Convert to booking','use:'+r.id+':'+f.id))).join('')
+  },'No missed calls or requests')+
+    fold('Log a call',form('call',field('Phone','phone','tel')+select('Source','source',['MISSED','CALL','VOICE'],'MISSED')+
+      field('Call notes (optional)','transcript','text','','maxlength="4000"')+dictation('transcript'),'Save request')),badge(open.length+' open'))
   const village = select('Village','village_id',villages.map(v=>[v.id,v.name]),selectedVillage)
   const farmer = select('Farmer','farmer_id',farmerOptions(farmers),selectedFarmer)
   const search = card('Farmer & Field Search',field('Search name, phone or survey number','search','search','','')+
@@ -206,9 +216,12 @@ function dispatch({board,recovery}){
   const queue = card('Waiting for dispatch',list(board.queue,b=>fold(escape(b.ticket+' · '+b.farmer+' · '+b.service),
     row(b.label+' · '+Number(b.agreed_acres)+' ac',time(b.window_start_at)+' – '+time(b.window_end_at),badge(b.status,true))+
     form('preview:'+b.id,fields(field('Earliest (IST)','earliest_at','datetime-local',day+'T06:00')+
-      field('Minutes','minutes','number',60,'required min="1" max="720"'))+ownerOnly(field('Queue override reason (only to skip priority)','override_reason','text','','minlength="10"')),'Preview crew')),
+      field('Minutes','minutes','number',60,'required min="1" max="720"'))+ownerOnly(field('Queue override reason (only to skip priority)','override_reason','text','','minlength="10"')),'Auto-match crew')),
     'No queued tickets') ,badge(board.queue.length+' queued'))
-  const slots = card('Confirmed Assignments',list(board.reservations,s=>row(s.ticket,time(s.start_at)+' – '+time(s.end_at),
+  const reserved=board.reservations.filter(s=>s.state==='RESERVED')
+  const bulk=[...new Map(reserved.map(s=>[s.village_id,s.village]))].map(([id,name])=>
+    form('rain:'+id,'','Shift '+escape(name)+' by one day')).join('')
+  const slots = card('Confirmed Assignments',bulk+list(board.reservations,s=>row(s.ticket+' · '+s.village,time(s.start_at)+' – '+time(s.end_at),
     ownerOnly(link('jobs','View jobs','?day='+day+'&operator='+s.operator_id)))+
     (s.state==='RESERVED'?fold('Delay '+escape(s.ticket),form('delay:'+s.id,windows(),'Preview delay')):''),'No reservations for this day'))
   const locks=card('Mechanic Locks',list(recovery.repairs,r=>row(r.code,r.issue,badge(r.state,true)),'No units in repair'))
@@ -229,7 +242,7 @@ function jobs({board,jobs}){
       field('Supervisor note for shifts over 18 hours','supervisor_note','text','','')+
       fold('Farmer signature (optional)','<canvas width="640" height="200" aria-label="Farmer signature pad"></canvas>'+button('Clear signature','clear'))+
       field('Farmer note','note')+check('Confirm difference from estimated area','variance')+
-      field('Breakdown issue (only for an interruption)','issue','text','',''),'Submit work or breakdown'),
+      field('Breakdown issue (only for an interruption)','issue','text','','')+dictation('issue'),'Submit work or breakdown'),
       'Start a confirmed assignment to enter readings.')
   return picker+columns(card('Confirmed Assignments',assignments),card('Meter, Diesel & Field Photo',work))
 }
@@ -416,6 +429,16 @@ document.addEventListener('click',event=>{
   const action=event.target.closest('button[data-action]')?.dataset.action
   if(!action)return
   const [kind,id]=action.split(':')
+  if(kind==='dictate'){
+    const input=event.target.form.elements[id]
+    const recognition=new (window.SpeechRecognition||window.webkitSpeechRecognition)()
+    recognition.lang='en-IN'
+    recognition.onresult=e=>{input.value=(input.value+' '+e.results[0][0].transcript).trim();input.focus()}
+    recognition.onerror=()=>$('#notice').textContent='Speech unavailable. Type the note instead.'
+    recognition.onend=()=>event.target.disabled=false
+    event.target.disabled=true
+    recognition.start()
+  }
   if(kind==='focus'||kind==='service'){
     const target=main.querySelector('form[data-action="'+(kind==='service'?'maintenance':action.slice(6))+'"]')
     target.closest('details').open=true
@@ -480,6 +503,7 @@ document.addEventListener('click',event=>{
       else document.getElementById(step.getAttribute('aria-controls')).querySelector('input, select').focus()
       return
     }
+    if(kind==='use')booking.elements.farmer_id.value=action.split(':')[2]||''
     if(kind==='farmer') booking.elements.farmer_id.value=id
     else booking.elements.request.value=id||'new'
     plots()
@@ -519,7 +543,7 @@ async function submit(formNode){
       return id?'Access updated.':'Staff account created.'
     }
     case 'call':
-      selectedRequest=(await api('requests',{...values,batch_key:retryKey()})).id
+      selectedRequest=(await api('inbox/simulate-call',{...values,batch_key:retryKey()})).id
       return 'Request logged.'
     case 'village':{
       const location=locationValues(formNode)
@@ -559,13 +583,20 @@ async function submit(formNode){
       if(!values.next_service)delete values.next_service
       await api('assets',values)
       return 'Equipment registered.'
+    case 'rain':{
+      const slots=data.board.reservations.filter(s=>s.state==='RESERVED'&&s.village_id===Number(id))
+      if(!await review('Rain delay · next day',slots.map(s=>row(s.ticket,time(s.start_at))).join('')+
+        '<p>Reassign the entire village together. If any job cannot move, all reservations stay unchanged.</p>','Shift reservations'))return
+      await api('dispatch/rain-shift',{village_id:Number(id),day,assignment_ids:slots.map(s=>s.id)})
+      return 'Reservations moved to the next day. Check the new crews in Dispatch.'
+    }
     case 'preview':
     case 'delay':{
       const delay=kind==='delay'
       const input=delay?{assignment_ids:[Number(id)],window_start_at:stamp(values.start),window_end_at:stamp(values.end)}:
         {booking_ids:[Number(id)],minutes:Number(values.minutes),earliest_at:stamp(values.earliest_at)}
       if(values.override_reason?.trim()) input.override_reason=values.override_reason.trim()
-      const path=delay?'dispatch/rain':'dispatch/preview'
+      const path=delay?'dispatch/rain':'dispatch/auto-match'
       const preview=await api(path,input)
       const slot=preview.proposals?.[0]
       if(!delay&&!slot)throw Error(preview.waiting[0]?.reason||'No crew available.')

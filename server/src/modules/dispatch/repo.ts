@@ -42,8 +42,9 @@ export async function calendar(tx: Tx) {
     SELECT id,code,name,home_zone,available FROM operators ORDER BY code COLLATE "C"`)
   const slots = await tx.query<Slot>(`
     SELECT a.id,a.booking_id,a.power_id,a.implement_id,a.operator_id,a.state,a.zone,
-           a.start_at,coalesce(s.ended_at,a.end_at) AS end_at,b.ticket,b.service
+           a.start_at,coalesce(s.ended_at,a.end_at) AS end_at,b.ticket,b.service,v.name AS village,v.id AS village_id
     FROM assignments a JOIN bookings b ON b.id=a.booking_id
+    JOIN fields f ON f.id=b.field_id JOIN villages v ON v.id=f.village_id
     LEFT JOIN segments s ON s.assignment_id=a.id
     WHERE a.state <> 'RELEASED' ORDER BY a.start_at,a.id`)
   const travel = await tx.query<{ pair: string; minutes: number }>(

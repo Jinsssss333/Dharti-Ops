@@ -486,3 +486,27 @@ test('role grants, operator scope and revocation apply even to direct API reques
     expect((await asStaff('/auth/me')).status).toBe(401)
   }
 })
+
+test('bulk rain shift rejects stale selections and rebooks the correct day with travel',async()=>{
+  const preview = (await request('/dispatch/auto-match',input)).body
+  const saved = (await request('/dispatch/confirm',{...input,proposals:preview.proposals,preview_token:preview.preview_token})).body
+  const group = {day,village_id:1,assignment_ids:[saved.assignments[0].assignment_id]}
+  expect((await request('/dispatch/rain-shift',{...group,assignment_ids:[999]})).status).toBe(409)
+  const shifted=await request('/dispatch/rain-shift',group)
+  expect(shifted.body.items[0].start_at).toBe('2090-01-03T00:45:00.000Z')
+  expect((await request('/dispatch/rain-shift',group)).status).toBe(409)
+})
+
+test('call delivery requires a secret and deduplicates repeated provider events',async()=>{
+  const secret=crypto.randomUUID()
+  vi.stubEnv('CALL_WEBHOOK_SECRET',secret)
+  try{
+    const event={CallSid:crypto.randomUUID(),From:'1234567890',CallStatus:'no-answer'}
+    expect((await request('/inbox/webhook',event)).status).toBe(403)
+    for(const status of [201,200]){
+      const result=await fetch(url+'/inbox/webhook',{method:'POST',headers:{Authorization:'Bearer '+secret},body:new URLSearchParams(event)})
+      expect(result.status).toBe(status)
+    }
+    expect((await pool.query("SELECT count(*)::int n FROM requests WHERE source='MISSED'")).rows[0].n).toBe(1)
+  }finally{vi.unstubAllEnvs()}
+})

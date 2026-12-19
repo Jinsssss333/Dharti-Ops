@@ -74,6 +74,8 @@ export async function listFarmers(search: string) {
   const digits = /^[+\d ()-]+$/.test(search) ? search.replace(/\D/g, '') : ''
   const result = await pool.query(
     `SELECT f.id, f.name, f.phone, f.village_id, v.name AS village_name,
+       (SELECT coalesce(sum(b.due_p),0) FROM invoice_balances b JOIN invoices i USING(id)
+        WHERE b.farmer_id=f.id AND i.khata) AS khata_p,
        COALESCE((
          SELECT jsonb_agg(to_jsonb(p) || jsonb_build_object(
            'input_qty', p.input_qty::text, 'applied_factor', p.applied_factor::text, 'acres', p.acres::text

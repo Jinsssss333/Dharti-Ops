@@ -1,3 +1,4 @@
+import { incoming } from './modules/intake/calls.js'
 import cookieParser from 'cookie-parser'
 import { accounts, authorize, publicAuth, requireAuth } from './auth.js'
 import express, { Router } from 'express'
@@ -39,7 +40,7 @@ export function createApp() {
     res.status(ready ? 200 : 503).json({ ok: ready, db: true, now: now().toISOString(), mode: 'live' })
   })
 
-  api.use(cookieParser(), publicAuth, requireAuth, authorize, accounts)
+  api.use(incoming, cookieParser(), publicAuth, requireAuth, authorize, accounts)
   api.use(intakeRouter)
   api.use(dispatchRouter)
   api.use(fieldApi({ withTx, now, lockCalendar, lockCrew, uploadDir: process.env.UPLOAD_DIR || 'uploads' }))

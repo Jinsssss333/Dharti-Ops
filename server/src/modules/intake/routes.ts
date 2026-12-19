@@ -24,7 +24,7 @@ router.get('/requests', async (req, res) => {
   res.json({ items: await repo.listRequests(state, requestId) })
 })
 
-router.post('/requests', async (req, res) => {
+router.post(['/requests','/inbox/simulate-call'], async (req, res) => {
   const { request, replay } = await repo.createRequest(requestInput.parse(req.body))
   res.status(replay ? 200 : 201).json(request)
 })
