@@ -1,3 +1,4 @@
+import { insights } from './modules/insights.js'
 import { incoming } from './modules/intake/calls.js'
 import cookieParser from 'cookie-parser'
 import { accounts, authorize, publicAuth, requireAuth } from './auth.js'
@@ -41,7 +42,7 @@ export function createApp() {
   })
 
   api.use(incoming, cookieParser(), publicAuth, requireAuth, authorize, accounts)
-  api.use(intakeRouter)
+  api.use(insights, intakeRouter)
   api.use(dispatchRouter)
   api.use(fieldApi({ withTx, now, lockCalendar, lockCrew, uploadDir: process.env.UPLOAD_DIR || 'uploads' }))
   app.use('/api', api)

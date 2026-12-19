@@ -116,3 +116,18 @@ canvas{touch-action:none;width:100%;border:1px dashed #536a52;border-radius:8px}
 #print-tag{display:none}
 #tag,#print-tag{text-align:center}
 @media print{body:has(#print-tag) .workspace{display:none}#print-tag{display:block}}
+#hits{display:grid;gap:6px;margin:16px 0;max-height:54vh;overflow:auto}
+#hits button{text-align:left}
+#map [aria-pressed=true]{color:white;background:var(--green)}
+.clusters{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;background:#f3f6eb;border-radius:14px;margin:18px 0;padding:18px 12px}
+.clusters>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.cluster{position:relative}
+.cluster h3{border:none;padding:8px;background:#e2ebd4;border-radius:8px}
+.village{background:white;border:1px solid var(--line);border-left:5px solid #85958a;border-radius:8px;padding:0 10px;margin-top:10px}
+.village small{font-size:13px}
+.village meter{width:100%}
+.village .row{padding:6px 0}
+.working{border-left-color:#168247}
+.queued{border-left-color:#df8d09}
+.paused,.due{border-left-color:#ac372b}
+@media(max-width:1100px){.clusters{grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr))}}

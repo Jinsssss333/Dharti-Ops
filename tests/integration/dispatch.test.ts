@@ -511,3 +511,15 @@ test('call delivery requires a secret and deduplicates repeated provider events'
     expect((await pool.query("SELECT count(*)::int n FROM requests WHERE source='MISSED'")).rows[0].n).toBe(1)
   }finally{vi.unstubAllEnvs()}
 })
+
+test('local village and booking insights run read-only and check saved acreage',async()=>{
+  expect((await request('/map')).body.items[0]).toMatchObject({queued:3,nearest:{code:'TR',minutes:15}})
+  for (const text of ['diesel','overdue tools > 3 days','village dues','khata']) {
+    expect((await request('/copilot/query',{text})).status).toBe(200)
+  }
+  expect((await request('/copilot/query',{text:'unknown'})).status).toBe(422)
+  const draft=await request('/copilot/parse-booking',{text:'Farmer from West needs a rotavator for 5 acres rice tomorrow morning'})
+  expect(draft.body).toMatchObject({farmer_id:1,field_id:1,service:'ROTAVATOR'})
+  expect((await request('/copilot/parse-booking',{text:'Farmer West 8 acres harvest'})).status).toBe(422)
+  expect((await pool.query('SELECT id FROM bookings')).rowCount).toBe(3)
+})

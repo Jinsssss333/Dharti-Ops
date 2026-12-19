@@ -1,3 +1,4 @@
+import { clusterMap, palette } from './insights.js'
 import { signaturePad } from './signature.js'
 import { saveReport } from './report.js'
 import { locationValues, showMap } from './location.js'
@@ -186,7 +187,13 @@ function desk({requests,farmers,villages}){
     windows()+'<h3>3. Area &amp; Agreed Rate</h3><div id="agreement" aria-live="polite"></div>','Log queued ticket'),badge('Awaiting dispatch',true))
   const tickets = card('Recent Tickets', list(recent,t=>row(t.ticket,t.service,badge(t.status,t.status==='QUEUED')),'No tickets yet'),
     !owner?'':recent.length ? button('All bookings CSV','csv:bookings') : '<small>CSV available after your first booking.</small>')
-  return setup(villages,farmers,village,farmer)+columns(inbox+search,booking+tickets)
+  const copilot=card('Dharti Copilot',fold('Draft a booking from call notes',
+    form('draft',field('Farmer, village, crop, service and timing','text')+
+      '<p>Checks saved fields and previews a 60-minute slot. Review the draft before booking.</p>','Prepare draft'))+
+    fold('Ask about operations',form('query',field('Overdue tools, village dues'+(owner?' or diesel costs':''),'text'),'Run local query')+
+    '<div id="answer" role="status"></div>'))
+  return setup(villages,farmers,village,farmer)+columns(inbox+search+copilot,booking+tickets)+
+    card('Indore · Operations map','<div id="map">'+clusterMap(data.map,false,{escape,money,row,badge})+'</div>')
 }
 function plots(){
   const farmer = data.farmers.find(f=>f.id===Number($('[data-action="book"] select[name=farmer_id]').value))
@@ -328,7 +335,7 @@ async function load(key,query,date){
   if(key==='access') return {...await api('users'),audit:await items('audit'+(query.has('before')?'?before='+encodeURIComponent(query.get('before')):''))}
   if(key==='desk'){
     const [requests,farmers,villages]=await Promise.all(['requests','farmers','villages'].map(items))
-    return {requests,farmers,villages}
+    return {requests,farmers,villages,map:await api('map')}
   }
   if(key==='dispatch'){
     if(mechanic)return {board:await board()}
@@ -360,7 +367,7 @@ async function render(message=''){
   $('header p').textContent=pages[page][2]
   $('nav').innerHTML=allowed.map(id=>[id,pages[id]]).map(([id,[short,title]])=>
     `<a href="#${id}" ${id===page?'aria-current="page"':''}>${icon(id)}<span>${title.split(' —')[0]}</span><b>${short}</b></a>`).join('')
-  $('header .actions').innerHTML=button(escape(user.name)+' · '+roleNames[user.role],'account')+button('↻ Refresh','refresh')+(page==='desk'?link('dispatch','Open dispatch')+button('+ New ticket','new',true):page==='dispatch'&&!mechanic?link('desk','New booking'):'')
+  $('header .actions').innerHTML=button(escape(user.name)+' · '+roleNames[user.role],'account')+button('Search · Ctrl K','palette')+button('↻ Refresh','refresh')+(page==='desk'?link('dispatch','Open dispatch')+button('+ New ticket','new',true):page==='dispatch'&&!mechanic?link('desk','New booking'):'')
   $('#notice').textContent=message
   main.innerHTML='<article role="status">Loading…</article>'
   try{
@@ -425,10 +432,46 @@ main.onchange=async ({target})=>{
   }
   if(name==='photo')delete target.form.dataset.photo
 }
+function quickSearch(){
+  palette({allowed,pages,api,escape,jump:async entry=>{
+    const target='#'+entry.key
+    history.pushState(null,'',target)
+    await render()
+    if(entry.farmer){
+      const field=main.querySelector('[data-action=book] [name=farmer_id]')
+      field.value=entry.farmer
+      plots()
+      agreement()
+      field.focus()
+    }
+    if(entry.action){
+      const form=main.querySelector('form[data-action="'+entry.action+'"]')
+      if(!form)return
+      form.closest('details').open=true
+      form.querySelector('input').focus()
+    }
+    if(entry.asset){
+      const tool=['PUMP','SPRAYER'].includes(entry.asset.kind)
+      const field=main.querySelector(tool?'[name=serial]':'[name=asset_id]')
+      if(!tool)field.closest('details').open=true
+      field.value=tool?entry.asset.code:entry.asset.id
+      field.focus()
+      filter(field)
+    }
+  }}).catch(error=>$('#notice').textContent=error.message)
+}
+document.addEventListener('keydown',event=>{
+  if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){
+    event.preventDefault()
+    quickSearch()
+  }
+})
 document.addEventListener('click',event=>{
   const action=event.target.closest('button[data-action]')?.dataset.action
   if(!action)return
   const [kind,id]=action.split(':')
+  if(kind==='palette')quickSearch()
+  if(kind==='fleet'||kind==='credit')$('#map').innerHTML=clusterMap(data.map,kind==='credit',{escape,money,row,badge})
   if(kind==='dictate'){
     const input=event.target.form.elements[id]
     const recognition=new (window.SpeechRecognition||window.webkitSpeechRecognition)()
@@ -541,6 +584,24 @@ async function submit(formNode){
       values.operator_id=Number(values.operator_id)||null
       await api(id?'users/'+id:'users',values,id?'PATCH':'POST')
       return id?'Access updated.':'Staff account created.'
+    }
+    case 'draft':{
+      const draft=await api('copilot/parse-booking',values)
+      const book=main.querySelector('form[data-action=book]').elements
+      book.request.value='new'
+      book.farmer_id.value=draft.farmer_id
+      plots()
+      for(const key of ['field_id','service','start','end'])book[key].value=draft[key]
+      agreement()
+      $('#agreement').insertAdjacentHTML('beforeend',row('60-minute preview · no reservation',draft.availability))
+      book.field_id.focus()
+      return
+    }
+    case 'query':{
+      const result=await api('copilot/query',values)
+      $('#answer').innerHTML='<h3>'+escape(result.title)+'</h3>'+
+        list(result.items,i=>row(i.label,i.due_at?time(i.due_at):money(i.amount_p)),'No matching records')
+      return
     }
     case 'call':
       selectedRequest=(await api('inbox/simulate-call',{...values,batch_key:retryKey()})).id
