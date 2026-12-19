@@ -7,9 +7,11 @@ import { actor, pool, withTx, type Tx } from './lib/db.js'
 import { ApiError } from './lib/errors.js'
 import { id, queryId, text } from './lib/validate.js'
 
-const roles = z.enum(['OWNER','DESK_MANAGER','FIELD_OPERATOR','STORE_MECHANIC'])
+import { permits } from './policy.js'
+
+const roles = z.string().regex(/^[A-Z][A-Z0-9_]{1,49}$/)
 type Role = z.infer<typeof roles>
-export type User = { id: number; name: string; login: string; role: Role; operator_id: number | null }
+export type User = { id: number; name: string; login: string; role: Role; role_name: string; permissions: string[]; operator_id: number | null }
 declare global {
   namespace Express {
     interface Request { user: User; sessionId: string }
@@ -51,7 +53,7 @@ export const requireAuth: RequestHandler = async (req,res,next) => {
     sid = z.uuid().parse(payload.sid)
   } catch { throw unauthorized() }
   const result = await pool.query<User>(
-    `SELECT u.id,u.name,u.login,u.role,u.operator_id FROM sessions s JOIN users u ON u.id=s.user_id
+    `SELECT u.id,u.name,u.login,u.role,u.operator_id,r.name AS role_name,effective_permissions(u.id) AS permissions FROM sessions s JOIN users u ON u.id=s.user_id JOIN roles r ON r.code=u.role
      WHERE s.id=$1 AND s.expires_at>now() AND u.active`, [sid])
   if (!result.rowCount) throw unauthorized()
   req.user = result.rows[0]
@@ -167,27 +169,11 @@ accounts.patch('/users/:id',async (req,res) => {
   res.json(saved)
 })
 
-// Every new business route is owner-only until its method and path are granted here.
-const grants: Record<Exclude<Role,'OWNER'>,RegExp[]> = {
-  DESK_MANAGER: [
-    /^GET \/(requests|villages|farmers|outbox|dispatch|recovery|invoices(\/\d+)?|disputes|map|upi-qr)$/,
-    /^POST \/(requests|villages|farmers|fields|requests\/\d+\/bookings|dispatch\/(preview|confirm|rain|auto-match|rain-shift)|bookings\/\d+\/cancel|segments\/\d+\/accept|invoices\/\d+\/(payments|khata|reminder)|inbox\/simulate-call|copilot\/(parse-booking|query))$/,
-    /^PUT \/villages\/\d+\/location$/,
-    /^PATCH \/invoices\/\d+\/due$/,
-  ],
-  FIELD_OPERATOR: [/^GET \/(jobs|media\/\d+)$/, /^POST \/(assignments\/\d+\/start|media|segments\/\d+\/(diesel|finish|breakdown))$/],
-  STORE_MECHANIC: [
-    /^GET \/(store|borrowers|dispatch|tools\/\d+\/qr)$/,
-    /^POST \/(rentals|rentals\/\d+\/return|repairs|repairs\/\d+\/resolve|parts)$/,
-    /^PATCH \/parts\/\d+$/,
-  ],
-}
 export const authorize: RequestHandler = (req,res,next) => {
   const role = req.user.role
   const path = req.path.toLowerCase().replace(/\/$/,'')
   const route = req.method+' '+path
-  if (role !== 'OWNER' && !['GET /auth/me','POST /auth/logout','PATCH /auth/password'].includes(route)
-    && !grants[role].some(rule => rule.test(route))) throw denied()
+  if (!permits(req.user,route)) throw denied()
   if (path.startsWith('/dispatch/') && req.body && (req.body.override_actor || req.body.override_reason)) {
     if (role !== 'OWNER') throw denied()
     if (req.body.override_actor && req.body.override_actor !== req.user.name)

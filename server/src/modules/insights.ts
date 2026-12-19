@@ -50,7 +50,7 @@ insights.get('/map', async (_req,res)=>{
 // Select a fixed report. User text never becomes SQL.
 insights.post('/copilot/query',async(req,res)=>{
   const question = prompt.parse(req.body).text.toLowerCase()
-  if(question.includes('diesel') && req.user.role==='OWNER'){
+  if(question.includes('diesel') && req.user.permissions.includes('reports.view')){
     const result=await pool.query(`SELECT a.code AS label,sum(d.cost_p) AS amount_p
       FROM assets a JOIN diesel d ON d.asset_id=a.id WHERE a.kind='TRACTOR'
       GROUP BY a.id ORDER BY amount_p DESC,a.code LIMIT 1`)

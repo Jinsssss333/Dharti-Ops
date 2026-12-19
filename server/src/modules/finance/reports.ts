@@ -95,7 +95,7 @@ export function reportsRouter({ withTx, now }: FieldDependencies) {
           outstanding_p: villages.rows.reduce((sum, v) => sum + v.due_p, 0),
           by_machine: machines.rows,
           by_village: villages.rows,
-          payroll: payroll.rows,
+          payroll: req.user.permissions.includes('payroll.view') ? payroll.rows : [],
           emis: emis.rows,
           claims: claims.rows,
         }

@@ -19,11 +19,14 @@ export function operationsRouter(deps: FieldDependencies) {
   const router = Router()
   const { withTx } = deps
 
+  router.get('/job-operators', async (_req,res) => {
+    res.json({items:await withTx(async tx => (await tx.query('SELECT id,name,code FROM operators ORDER BY name')).rows)})
+  })
   router.get('/jobs', async (req, res) => {
     const { operator_id, day } = z
       .strictObject({ operator_id: pathId, day: z.iso.date() })
       .parse({ ...req.query, operator_id: req.query.operator_id ?? String(req.user.operator_id) })
-    if (req.user.operator_id && operator_id !== req.user.operator_id)
+    if (!req.user.permissions.includes('jobs.all') && operator_id !== req.user.operator_id)
       throw new ApiError(403,'OWN_JOBS','Choose your own jobs.')
     const items = await withTx(
       async (tx) =>
@@ -44,7 +47,7 @@ export function operationsRouter(deps: FieldDependencies) {
           )
         ).rows,
     )
-    if (req.user.operator_id) for (const item of items) delete item.rate_p
+    if (req.user.role!=='OWNER') for (const item of items) delete item.rate_p
     res.json({ items })
   })
 

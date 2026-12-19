@@ -43,7 +43,7 @@ router.get('/dispatch', async (req, res) => {
     await withTx(async (tx) => {
       await tx.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
       const result = board(await calendar(tx), day, +now())
-      if (req.user.role === 'STORE_MECHANIC') {
+      if (!req.user.permissions.includes('dispatch.view')) {
         return { assets:result.assets, free_counts:result.free_counts, unavailable_reasons:result.unavailable_reasons }
       }
       return result
