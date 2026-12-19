@@ -1,10 +1,9 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { actor } from './lib/db.js'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import { Router, type RequestHandler, type Response } from 'express'
 import { z } from 'zod'
-import { pool, withTx, type Tx } from './lib/db.js'
+import { actor, pool, withTx, type Tx } from './lib/db.js'
 import { ApiError } from './lib/errors.js'
 import { id, queryId, text } from './lib/validate.js'
 
@@ -71,6 +70,7 @@ publicAuth.get('/auth/status',async (req,res) => {
   res.json({ setup: empty, local: local(req.socket.remoteAddress) })
 })
 publicAuth.post(['/auth/setup','/auth/login'], async (req,res) => {
+  if (!req.is('application/json')) throw new ApiError(400,'JSON','Send credentials as JSON.')
   const ip = req.ip ?? 'unknown'
   const now = Date.now()
   for (const [address,limit] of limits) if (limit.until <= now) limits.delete(address)
@@ -184,7 +184,7 @@ const grants: Record<Exclude<Role,'OWNER'>,RegExp[]> = {
 }
 export const authorize: RequestHandler = (req,res,next) => {
   const role = req.user.role
-  const path = req.path.replace(/\/$/,'')
+  const path = req.path.toLowerCase().replace(/\/$/,'')
   const route = req.method+' '+path
   if (role !== 'OWNER' && !['GET /auth/me','POST /auth/logout','PATCH /auth/password'].includes(route)
     && !grants[role].some(rule => rule.test(route))) throw denied()

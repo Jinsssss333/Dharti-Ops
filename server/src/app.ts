@@ -22,7 +22,10 @@ export function createApp() {
     try {
       // A fresh database can answer SELECT 1 before API routes can read it.
       const result = await pool.query<{ ready: boolean }>(`
-        SELECT to_regclass('users') IS NOT NULL AND to_regclass('villages') IS NOT NULL AND to_regclass('farmers') IS NOT NULL
+        SELECT to_regclass('users') IS NOT NULL AND to_regclass('sessions') IS NOT NULL
+           AND to_regclass('audit_logs') IS NOT NULL AND to_regclass('villages') IS NOT NULL
+           AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('invoices')
+                       AND attname='khata' AND NOT attisdropped) AND to_regclass('farmers') IS NOT NULL
            AND to_regclass('fields') IS NOT NULL AND to_regclass('requests') IS NOT NULL
            AND to_regclass('bookings') IS NOT NULL AND to_regclass('outbox') IS NOT NULL
            AND to_regclass('assignments') IS NOT NULL AND to_regclass('segments') IS NOT NULL

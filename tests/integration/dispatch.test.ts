@@ -470,7 +470,19 @@ test('role grants, operator scope and revocation apply even to direct API reques
     })
     for (const path of ['/users','/reports/owner','/audit']) expect((await asStaff(path)).status).toBe(403)
     if (role==='FIELD_OPERATOR') {
-      expect((await asStaff('/jobs?day='+day)).status).toBe(200)
+      await pool.query(`
+        INSERT INTO operators(name,code,wage_hour_p,home_zone) VALUES ('Other driver','OP2',10000,'SAN');
+        INSERT INTO assignments(booking_id,power_id,implement_id,operator_id,start_at,end_at,zone,travel_min,reason,state)
+          VALUES (1,1,2,2,'2090-01-02 07:00+05:30','2090-01-02 08:00+05:30','SAN',15,'Isolated operator','ACTIVE');
+        INSERT INTO segments(assignment_id,started_at,meter_start) VALUES (1,now(),0);
+        INSERT INTO media(storage_key,mime,bytes,uploaded_by) VALUES ('private','image/png',10,1);`)
+      expect((await (await asStaff('/jobs?day='+day)).json()).items).toEqual([])
+      expect((await asStaff('/assignments/1/start',{meter_start:'0'})).status).toBe(403)
+      expect((await asStaff('/segments/1/diesel',{liters:'1',cost_p:100,entry_key:'cross-job'})).status).toBe(403)
+      const work={meter_end:'2',stuck_min:0,acres:'1',decision:'ACCEPTED',note:'Check',photo_id:1}
+      expect((await asStaff('/segments/1/finish',work)).status).toBe(403)
+      expect((await asStaff('/segments/1/breakdown',{...work,issue:'Mechanical'})).status).toBe(403)
+      expect((await asStaff('/media/1')).status).toBe(404)
       expect((await asStaff('/jobs?day='+day+'&operator_id=2')).status).toBe(403)
       expect((await asStaff('/invoices')).status).toBe(403)
       expect((await asStaff('/dispatch?day='+day)).status).toBe(403)
