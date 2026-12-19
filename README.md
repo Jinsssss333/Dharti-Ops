@@ -20,7 +20,9 @@ npm start
 
 The example environment connects through the PostgreSQL socket as your WSL user. If you use a separate login, set `DATABASE_URL` and `TEST_DATABASE_URL` in the ignored `.env` file. For an existing installation, keep your credentials and point the application at an empty database or a database containing your own records. Remove the old `DEMO_MODE` and `DEMO_START` settings. Changing databases preserves the old records separately.
 
-Use `GET /api/health` at `http://127.0.0.1:5000` to check the running server and PostgreSQL. The API uses the system clock and returns timestamps with UTC offsets. Migrations run in filename order and record successful applications. They create tables without populating business records.
+Use `GET /api/health` at `http://127.0.0.1:5000` to check the running server and PostgreSQL. If it returns HTTP 503 with `db: true`, the server can reach PostgreSQL but at least one intake table is missing. Check the configured database and run `npm run db:migrate`. Migrations run in filename order and record successful applications. They create tables without populating business records.
+
+The API uses the system clock and returns timestamps with UTC offsets.
 
 ## Entering the first booking
 

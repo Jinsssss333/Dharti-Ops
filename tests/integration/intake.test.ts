@@ -48,6 +48,17 @@ test('migrations can be repeated without populating the intake tables', async ()
   expect(results.rows[0].records).toBe('0')
 })
 
+test('health distinguishes an incomplete schema from a failed connection', async () => {
+  await pool.query('ALTER TABLE requests RENAME TO unavailable_requests')
+  try {
+    const health = await request('/health')
+    expect(health.status).toBe(503)
+    expect(health.body).toMatchObject({ ok: false, db: true })
+  } finally {
+    await pool.query('ALTER TABLE unavailable_requests RENAME TO requests')
+  }
+})
+
 test('the batch queries execute against the real schema without manufacturing rows', async () => {
   await withTx(async (tx) => {
     expect((await getBookingFields(tx, [])).size).toBe(0)

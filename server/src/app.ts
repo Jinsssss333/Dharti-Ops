@@ -10,13 +10,20 @@ export function createApp() {
   app.use(express.json())
 
   api.get('/health', async (_req, res) => {
-    let db = true
+    let ready: boolean
     try {
-      await pool.query('SELECT 1')
+      // A fresh database can answer SELECT 1 before any intake routes can read it.
+      const result = await pool.query<{ ready: boolean }>(`
+        SELECT to_regclass('villages') IS NOT NULL AND to_regclass('farmers') IS NOT NULL
+           AND to_regclass('fields') IS NOT NULL AND to_regclass('requests') IS NOT NULL
+           AND to_regclass('bookings') IS NOT NULL AND to_regclass('outbox') IS NOT NULL AS ready
+      `)
+      ready = result.rows[0].ready
     } catch {
-      db = false
+      res.status(503).json({ ok: false, db: false, now: now().toISOString(), mode: 'live' })
+      return
     }
-    res.status(db ? 200 : 503).json({ ok: db, db, now: now().toISOString(), mode: 'live' })
+    res.status(ready ? 200 : 503).json({ ok: ready, db: true, now: now().toISOString(), mode: 'live' })
   })
 
   api.use(intakeRouter)
