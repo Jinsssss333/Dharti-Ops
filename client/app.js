@@ -40,7 +40,8 @@ const decimal = (label,name,value='') => field(label,name,'number',value,'requir
 const cash = (label,name,value='') => field(label,name,'number',value,'required min="0" step="0.01"')
 const paise = value => Math.round(Number(value)*100)
 const farmerOptions = farmers => farmers.map(f=>[f.id, f.name+' · '+f.village_name+' · '+f.phone])
-const windows = () => fields(field('From (IST)','start','datetime-local',india(new Date()))+
+const futureMinute = () => india(new Date(Date.now()+60000))
+const windows = () => fields(field('From (IST)','start','datetime-local',india(new Date(Date.now()+15*60000)))+
   field('Until (IST)','end','datetime-local',india(new Date(Date.now()+86400000))))
 let page, params, day, version=0
 let selectedFarmer='', selectedRequest=''
@@ -222,7 +223,7 @@ function dispatch({board,recovery}){
     ownerOnly(fold('Register operator',form('operator',field('Name','name')+field('Code','code')+select('Home zone','home_zone',zones)+cash('Hourly wage (₹)','wage'),'Save operator'))))
   const queue = card('Waiting for dispatch',list(board.queue,b=>fold(escape(b.ticket+' · '+b.farmer+' · '+b.service),
     row(b.label+' · '+Number(b.agreed_acres)+' ac',time(b.window_start_at)+' – '+time(b.window_end_at),badge(b.status,true))+
-    form('preview:'+b.id,fields(field('Earliest (IST)','earliest_at','datetime-local',day+'T06:00')+
+    form('preview:'+b.id,fields(field('Earliest (IST)','earliest_at','datetime-local',day+'T06:00'>futureMinute()?day+'T06:00':futureMinute())+
       field('Minutes','minutes','number',60,'required min="1" max="720"'))+ownerOnly(field('Queue override reason (only to skip priority)','override_reason','text','','minlength="10"')),'Auto-match crew')),
     'No queued tickets') ,badge(board.queue.length+' queued'))
   const reserved=board.reservations.filter(s=>s.state==='RESERVED')
@@ -318,7 +319,7 @@ function billing({report,invoices,dues,invoice,stock}){
       select('Method','method',['CASH','UPI'],'CASH')+'<div id="reference"></div>','Record payment')+
       fold(invoice.khata?'Mandi Khata · '+invoice.reminders+' reminders':'Defer balance to Mandi Khata',
         '<p>Credit remains outstanding until a payment is received.</p>'+
-        form('khata:'+invoice.id,field('Agreed due date','due_on','date',invoice.due_on),'Save due date')+
+        form('khata:'+invoice.id,field('Agreed due date','due_on','date',invoice.due_on<india(new Date()).slice(0,10)?india(new Date()).slice(0,10):invoice.due_on),'Save due date')+
         (invoice.khata?form('reminder:'+invoice.id,'<small>Log a reminder you already gave the farmer.</small>','Record reminder'):'')):''):
     '<div class="empty">Select an invoice to view payment details.</div>'
   const ledger=card('Mandi Khata',list(invoices.filter(i=>i.khata&&i.due_p>0),i=>
@@ -381,6 +382,7 @@ async function render(message=''){
     if(current!==version)return
     data=result
     main.innerHTML={desk,dispatch,jobs,store,billing,access}[page](data)
+    validateFields(main)
     main.querySelectorAll('canvas').forEach(signaturePad)
     if(page==='desk'){
       plots()
@@ -401,7 +403,33 @@ function filter(input){
     $('#serial').innerHTML=query?badge(tool?(tool.available?'Available':tool.condition==='READY'?'On loan':tool.condition):'Serial not found',!tool?.available):''
   }
 }
+// Recheck against the clock on submit too, since a page can stay open overnight.
+function validateFields(root){
+  const minimum=futureMinute()
+  const today=india(new Date()).slice(0,10)
+  for(const input of root.querySelectorAll('input[type="datetime-local"],input[name="due_on"]')){
+    input.min=input.type==='date'?today:minimum
+    if(input.name==='end'){
+      const start=input.form.elements.start.value
+      if(start && start>=minimum)input.min=india(new Date(Date.parse(stamp(start))+60000))
+    }
+    input.setCustomValidity(!input.validity.rangeUnderflow?'':input.type==='date'
+      ?'Choose today or a later date (IST).':input.name==='end'
+        ?'Choose a future end time after the start (IST).':'Choose a future date and time (IST).')
+  }
+  for(const phone of root.querySelectorAll('input[name="phone"]')){
+    const digits=phone.value.replace(/\D/g,'')
+    phone.setCustomValidity(phone.value && (!/^\+?[0-9 ()-]{5,30}$/.test(phone.value.trim()) ||
+      digits.length<5 || !/[1-9]/.test(digits))?'Enter a valid phone number with at least five digits.':'')
+  }
+  for(const input of root.querySelectorAll('[name=input_qty],[name=liters]'))input.min='0.0001'
+  for(const input of root.querySelectorAll('[name=amount],[name=basis],form[data-action^="diesel:"] [name=cost]'))input.min='0.01'
+}
+main.addEventListener('focusin',event=>{
+  if(event.target.form)validateFields(event.target.form)
+})
 main.oninput=event=>{
+  if(event.target.form)validateFields(event.target.form)
   if(event.target.name==='damage'){
     event.target.setCustomValidity(event.target.validity.rangeOverflow?'Damage deduction cannot exceed the ₹1,000 deposit.':'')
   }
@@ -604,6 +632,7 @@ async function submit(formNode){
       book.farmer_id.value=draft.farmer_id
       plots()
       for(const key of ['field_id','service','start','end'])book[key].value=draft[key]
+      validateFields(book.start.form)
       agreement()
       $('#agreement').insertAdjacentHTML('beforeend',row('60-minute preview · no reservation',draft.availability))
       book.field_id.focus()
@@ -763,6 +792,8 @@ async function submit(formNode){
 main.onsubmit=async event=>{
   event.preventDefault()
   const node=event.target
+  validateFields(node)
+  if(!node.reportValidity())return
   const current=version
   const button=event.submitter||node.querySelector('button.primary')
   if(button.disabled)return

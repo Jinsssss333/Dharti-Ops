@@ -108,7 +108,8 @@ test('one simultaneous wave uses distinct crews and leaves excess tickets queued
 })
 
 async function reserve(id: number) {
-  const result = await request('/dispatch/confirm', await proposal({ ...input, booking_ids: [id] }))
+  const earliest_at = new Date(Math.max(Date.now(), Date.parse(input.earliest_at))).toISOString()
+  const result = await request('/dispatch/confirm', await proposal({ ...input, earliest_at, booking_ids: [id] }))
   expect(result.status).toBe(201)
   return result.body.assignments[0].assignment_id
 }
@@ -539,4 +540,19 @@ test('local village and booking insights run read-only and check saved acreage',
   expect(draft.body).toMatchObject({farmer_id:1,field_id:1,service:'ROTAVATOR'})
   expect((await request('/copilot/parse-booking',{text:'Farmer West 8 acres harvest'})).status).toBe(422)
   expect((await pool.query('SELECT id FROM bookings')).rowCount).toBe(3)
+})
+
+test('past scheduling and due dates are rejected without blocking historical reads', async () => {
+  const past = '2000-01-01T09:00:00+05:30'
+  const window = {window_start_at:past,window_end_at:windowInput.window_end_at}
+  const call = await request('/requests',{source:'CALL',phone:'1234567890'})
+  const booking = await request('/requests/'+call.body.id+'/bookings',{
+    rows:[{farmer_id:1,field_id:1,service:'DRILL',...window}],
+  })
+  expect(booking.status).toBe(400)
+  expect((await request('/dispatch/rain',{assignment_ids:[1],...window})).status).toBe(400)
+  expect((await request('/dispatch/auto-match',{...input,earliest_at:past})).status).toBe(422)
+  expect((await request('/emis',{asset_id:1,due_on:'2000-01-01',amount_p:100})).status).toBe(400)
+  expect((await request('/farmers',{name:'Test',phone:'0000000000',village_id:1})).status).toBe(400)
+  expect((await request('/dispatch?day=2000-01-01')).status).toBe(200)
 })

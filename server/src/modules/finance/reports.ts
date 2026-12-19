@@ -1,3 +1,4 @@
+import { dueDate } from '../../lib/validate.js'
 import { Router } from 'express'
 import { z } from 'zod'
 import type { FieldDependencies } from '../field-api.js'
@@ -104,7 +105,7 @@ export function reportsRouter({ withTx, now }: FieldDependencies) {
   })
   router.post('/emis', async (req, res) => {
     const input = z
-      .strictObject({ asset_id: id, due_on: z.iso.date(), amount_p: amount })
+      .strictObject({ asset_id: id, due_on: dueDate, amount_p: amount })
       .parse(req.body)
     res.status(201).json(
       await withTx(async (tx) =>

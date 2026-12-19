@@ -1,8 +1,8 @@
 import { z } from 'zod'
-import { id, text, timestamp, zone } from '../../lib/validate.js'
+import { futureTime, id, text, timestamp, zone } from '../../lib/validate.js'
 
 const label = text.min(1).max(200)
-const phone = text.regex(/^\+?[0-9 ()-]{5,30}$/, 'Enter a phone number.')
+const phone = text.refine(value => /[1-9]/.test(value), 'Enter a phone number other than all zeros.').regex(/^\+?[0-9 ()-]{5,30}$/, 'Enter a phone number.')
   .refine((value) => value.replace(/\D/g, '').length >= 5, 'Include at least five digits.')
 export const farmerSearch = text.max(200).default('')
 export const requestState = z.enum(['OPEN', 'LINKED', 'CLOSED'])
@@ -47,7 +47,7 @@ export const bookingInput = z.object({
     farmer_id: id,
     field_id: id,
     service: z.enum(['ROTAVATOR', 'DRILL', 'HARVEST', 'REAPER']),
-    window_start_at: timestamp,
+    window_start_at: futureTime,
     window_end_at: timestamp,
     agreed_rate_p: z.number().int().min(1).max(1000000000).optional(),
   })).min(1).max(20),

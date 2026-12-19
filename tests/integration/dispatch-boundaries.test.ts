@@ -65,7 +65,7 @@ beforeEach(async () => {
 })
 
 async function preview(booking_ids: number[], options: object = {}) {
-  const input = { booking_ids, minutes: 60, earliest_at: at('06:00'), ...options }
+  const input = { booking_ids, minutes: 60, earliest_at: new Date(Math.max(Date.now(), Date.parse(at('06:00')))).toISOString(), ...options }
   const { proposals, preview_token } = await api('/dispatch/preview', input)
   return { ...input, proposals: proposals as Proposal[], preview_token }
 }

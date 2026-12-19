@@ -1,4 +1,5 @@
 import QRCode from 'qrcode'
+import { dueDate } from '../../lib/validate.js'
 import { Router } from 'express'
 import { z } from 'zod'
 import type { FieldDependencies } from '../field-api.js'
@@ -19,7 +20,7 @@ export function financeRouter({ withTx, now }: FieldDependencies) {
 
   router.post('/invoices/:id/khata',async (req,res) => {
     const id = pathId.parse(req.params.id)
-    const {due_on} = z.strictObject({due_on:z.iso.date()}).parse(req.body)
+    const {due_on} = z.strictObject({due_on:dueDate}).parse(req.body)
     const result = await withTx(async tx=>{
       await tx.query('SELECT id FROM invoices WHERE id=$1 FOR UPDATE',[id])
       const updated = await tx.query(`UPDATE invoices SET khata=true,due_on=$2
@@ -105,7 +106,7 @@ export function financeRouter({ withTx, now }: FieldDependencies) {
 
   router.patch('/invoices/:id/due', async (req, res) => {
     const invoiceId = pathId.parse(req.params.id)
-    const { due_on } = z.strictObject({ due_on: z.iso.date() }).parse(req.body)
+    const { due_on } = z.strictObject({ due_on: dueDate }).parse(req.body)
     const updated = await withTx(async (tx) => {
       required(
         (await tx.query('SELECT id FROM invoices WHERE id=$1 FOR UPDATE', [invoiceId])).rows[0],

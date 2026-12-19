@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { id, text, timestamp } from '../../lib/validate.js'
+import { futureTime, id, text, timestamp } from '../../lib/validate.js'
 
 export const ids = z
   .array(id)
@@ -38,7 +38,7 @@ export const confirm = preview.safeExtend({
 
 export const rainInput = z.strictObject({
   assignment_ids: ids,
-  window_start_at: timestamp,
+  window_start_at: futureTime,
   window_end_at: timestamp,
   preview_token: z.string().length(64).optional(),
 })

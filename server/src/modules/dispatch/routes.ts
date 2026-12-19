@@ -53,6 +53,8 @@ router.get('/dispatch', async (req, res) => {
 
 router.post(['/dispatch/preview','/dispatch/auto-match'], async (req, res) => {
   const input = preview.parse(req.body)
+  if (Date.parse(input.earliest_at) < +now())
+    throw new ApiError(422, 'PAST_START', 'Choose a future dispatch time (IST).')
   res.json(
     await withTx(async (tx) => {
       await tx.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
