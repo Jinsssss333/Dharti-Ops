@@ -1,9 +1,7 @@
 import { now } from '../../lib/clock.js'
-import { demoMode } from '../../lib/config.js'
 import { pool, withTx } from '../../lib/db.js'
 import type { Tx } from '../../lib/db.js'
 import { ApiError } from '../../lib/errors.js'
-import { localDate } from '../../lib/validate.js'
 import type { BookingInput } from './schemas.js'
 
 type BookingRow = BookingInput['rows'][number]
@@ -77,7 +75,7 @@ function invalidRow(index: number, field: keyof BookingRow, message: string): ne
   throw new ApiError(422, 'INVALID_BOOKING_ROW', message, { [`rows.${index}.${field}`]: message })
 }
 
-async function addBookings(tx: Tx, request: IntakeRequest, rows: BookingRow[], scenarioDay?: string): Promise<Booking[]> {
+async function addBookings(tx: Tx, request: IntakeRequest, rows: BookingRow[]): Promise<Booking[]> {
   const group = request.source === 'GROUP'
   if (!group && rows.length !== 1) {
     throw new ApiError(422, 'INVALID_BOOKING_COUNT', 'A regular request needs exactly one booking.')
@@ -105,16 +103,15 @@ async function addBookings(tx: Tx, request: IntakeRequest, rows: BookingRow[], s
     const rate = agreed_rate_p ?? rates[service]
     const unit = service === 'ROTAVATOR' ? 'HOUR' : 'ACRE'
     const status = service === 'REAPER' ? 'OFFERED' : 'QUEUED'
-    const scenarioKey = scenarioDay ? `${scenarioDay}:RUSH-${String(index + 1).padStart(2, '0')}` : null
 
     const inserted = await tx.query<Booking>(
       `INSERT INTO bookings (
          request_id, farmer_id, field_id, service, requested_at, window_start_at, window_end_at,
-         crop, rate_p, unit, agreed_acres, status, scenario_key, created_at
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+         crop, rate_p, unit, agreed_acres, status, created_at
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
        RETURNING id, ticket, status, rate_p`,
       [request.id, farmer_id, field_id, service, request.created_at, window_start_at, window_end_at,
-        field.rows[0].crop, rate, unit, field.rows[0].acres, status, scenarioKey, now()],
+        field.rows[0].crop, rate, unit, field.rows[0].acres, status, now()],
     )
     const booking = inserted.rows[0]
     await writeNotice(tx, booking.id, 'RECEIVED', `booking:${booking.id}:received`)
@@ -135,47 +132,4 @@ export async function createBookings(requestId: number, input: BookingInput): Pr
     }
     return addBookings(tx, request, input.rows)
   })
-}
-
-export async function seedRush(tx: Tx, day: string): Promise<number[]> {
-  if (!demoMode) throw new ApiError(404, 'DEMO_DISABLED', 'Demo scenarios are disabled.')
-  localDate.parse(day)
-  const batchKey = `demo:rain-rush:${day}`
-
-  // The unique key and request row lock let repeated calls reuse one committed wave.
-  await tx.query(
-    `INSERT INTO requests (source, phone, group_name, batch_key, created_at)
-     VALUES ('GROUP', '0000000000', 'Rain Rush', $1, $2) ON CONFLICT (batch_key) DO NOTHING`,
-    [batchKey, now()],
-  )
-  const { rows: [request] } = await tx.query<IntakeRequest>(
-    'SELECT id, source, state, created_at FROM requests WHERE batch_key = $1 FOR UPDATE', [batchKey],
-  )
-  if (request.state === 'LINKED') {
-    const saved = await tx.query<{ id: number }>(
-      'SELECT id FROM bookings WHERE request_id = $1 ORDER BY id', [request.id],
-    )
-    return saved.rows.map(({ id }) => id)
-  }
-
-  const fixtures = await tx.query<{ farmer_id: number; field_id: number }>(
-    `SELECT f.id AS farmer_id, p.id AS field_id
-     FROM generate_series(1, 20) AS i
-     JOIN villages v ON v.name = 'Demo Village ' || lpad(i::text, 2, '0')
-     JOIN farmers f ON f.village_id = v.id AND f.name = 'Demo Farmer ' || lpad(i::text, 2, '0')
-       AND f.phone = '00000000' || lpad(i::text, 2, '0')
-     JOIN fields p ON p.farmer_id = f.id AND p.label = 'Demo field'
-     ORDER BY i`,
-  )
-  if (fixtures.rowCount !== 20) {
-    throw new ApiError(409, 'RUSH_FIXTURES_MISSING', 'Load the intake demo fixtures before creating the Rain Rush.')
-  }
-  const rows: BookingRow[] = fixtures.rows.map((field) => ({
-    ...field,
-    service: 'DRILL',
-    window_start_at: `${day}T06:00:00+05:30`,
-    window_end_at: `${day}T18:00:00+05:30`,
-  }))
-  const bookings = await addBookings(tx, request, rows, day)
-  return bookings.map(({ id }) => id)
 }

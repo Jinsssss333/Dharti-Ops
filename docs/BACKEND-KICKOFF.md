@@ -4,7 +4,7 @@ Open this file first. It supersedes the four-person ownership and UI tasks in th
 
 | Developer | Owns | First handoff |
 |---|---|---|
-| 1 · Foundation and intake | Express setup, database pool and migration runner, shared clock and error format, intake API, booking creation and English message outbox. Owns migration 001. | Health endpoint, seeded farmer and field, one real queued booking ID. |
+| 1 · Foundation and intake | Express setup, database pool and migration runner, shared clock and error format, intake API, booking creation and English message outbox. Owns migration 001. | Health endpoint, registered farmer and field, one real queued booking ID. |
 | 2 · Dispatch | Fleet and operator availability, transactional crew reservation, conflict response, travel and recovery. Owns migration 002. | Reserve developer 1's ticket and pass the assignment ID to developer 3. |
 | 3 · Field work and finance | Start and finish jobs, meter and downtime validation, invoice creation, partial payments and dues. Owns migrations 003 and 004. | Accept an assignment and return the resulting invoice ID. Record payment and fetch the balance. |
 
@@ -18,7 +18,9 @@ Developer 1 registers the routes and owns shared files. Developer 2 exposes cale
 4. Start at meter 120 and finish at 124 with 60 minutes of excluded engine-running downtime. Verify four engine hours and a ₹3,000 invoice for three billable hours.
 5. Collect ₹1,000 cash. Fetch the invoice again and verify ₹2,000 outstanding. Retry the payment with the same key and verify the balance stays the same.
 
-Build this with synthetic data first. Then add rain and recovery, diesel and photo evidence, tool returns and owner reports in that order as time permits. Developer 1 can take tool returns once intake is stable. Coordinate any changes to migration 003 with developer 3. React work is deferred for this phase.
+Use real records and the system clock. Start empty and register villages, farmers and fields as information becomes available. The example figures above describe the billing calculation. The prototype fixtures and generated Rain Rush queue in the reference documents are retired. Dispatch should use actual queued bookings.
+
+Add rain and recovery, diesel and photo evidence, tool returns and owner reports in that order as time permits. Developer 1 can take tool returns once intake is stable. Coordinate any changes to migration 003 with developer 3. React work is deferred for this phase.
 
 ## Reference files
 

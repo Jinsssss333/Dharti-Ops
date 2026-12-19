@@ -2,11 +2,21 @@ import type { z } from 'zod'
 import { now } from '../../lib/clock.js'
 import { pool, withTx } from '../../lib/db.js'
 import { ApiError } from '../../lib/errors.js'
-import type { fieldInput, farmerInput, requestInput } from './schemas.js'
+import type { fieldInput, farmerInput, requestInput, villageInput } from './schemas.js'
 
 export async function listVillages() {
   const result = await pool.query('SELECT id, name, zone, factor FROM villages ORDER BY name, id')
   return result.rows
+}
+
+export async function createVillage(input: z.infer<typeof villageInput>) {
+  const result = await pool.query(
+    `INSERT INTO villages (name, zone, factor, created_at) VALUES ($1, $2, $3, $4)
+     ON CONFLICT (name) DO NOTHING RETURNING id, name, zone, factor`,
+    [input.name, input.zone, input.factor, now()],
+  )
+  if (!result.rowCount) throw new ApiError(409, 'VILLAGE_EXISTS', 'A village with this name already exists.')
+  return result.rows[0]
 }
 
 export async function listRequests(state?: string) {

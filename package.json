@@ -9,7 +9,6 @@
     "build": "tsc",
     "start": "node dist/server/src/index.js",
     "db:migrate": "tsx database/migrate.ts",
-    "db:seed": "tsx database/seed.ts",
     "test": "tsc -p tests/tsconfig.json && vitest run"
   },
   "devDependencies": {

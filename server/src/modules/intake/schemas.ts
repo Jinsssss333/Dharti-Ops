@@ -12,7 +12,13 @@ export const requestInput = z.object({
   phone,
   transcript: text.max(4000).optional(),
   group_name: label.optional(),
-  batch_key: label.refine((key) => !key.startsWith('demo:'), 'Keys beginning with demo: are reserved.').optional(),
+  batch_key: label.optional(),
+})
+
+export const villageInput = z.strictObject({
+  name: label,
+  zone: z.enum(['SAN', 'DEP', 'MHO', 'HAT', 'RAU']),
+  factor: z.string().regex(/^\d{1,4}(\.\d{1,8})?$/).refine((value) => Number(value) > 0).nullish(),
 })
 
 export const farmerInput = z.object({ name: label, phone, village_id: id })

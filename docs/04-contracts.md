@@ -23,6 +23,7 @@ Use these routes and examples to work in parallel. Paths below are relative to `
 |---|---|---|
 | GET /health | — | {ok,db,now,mode} with 503 if database unavailable |
 | GET /villages | — | id, name, zone, factor per row |
+| POST /villages | name, zone, factor? | saved village with id. Factor is acres per bigha as a decimal string. |
 | GET /requests | ?state=OPEN | pending inbox rows |
 | POST /requests | source, phone, transcript?, group_name?, batch_key? | id, state |
 | GET /farmers | ?q=... | farmer rows with village and fields |
@@ -35,13 +36,12 @@ Use these routes and examples to work in parallel. Paths below are relative to `
 {"rows":[{"farmer_id":11,"field_id":41,"service":"DRILL","window_start_at":"2026-06-19T08:00:00+05:30","window_end_at":"2026-06-22T18:00:00+05:30","agreed_rate_p":85000}]}
 ```
 
-Use one row for a normal request and up to 20 for a GROUP. Only GROUP may override standard rate. Link the original request exactly once. M1 also exports a demo-only scenario creator used by M2. No hardcoded browser-side business data.
+Use one row for a normal request and up to 20 for a GROUP. Only GROUP may override standard rate. Link the original request exactly once. Dispatch reads the queue created by actual requests.
 
 ## M2 · Scheduling
 
 | Method and path | Request | Result |
 |---|---|---|
-| POST /demo/rain-rush | {day} with DEMO_MODE enabled | created_count, tickets. Repeat returns the same set. |
 | GET /dispatch | ?day=YYYY-MM-DD | queue, reservations, free_counts, operators, unavailable_reasons |
 | POST /dispatch/preview | booking_ids, minutes, earliest_at, override_reason?, override_actor? | proposals, waiting, preview_token |
 | POST /dispatch/confirm | same input plus preview_token and proposals | confirmed assignment IDs and remaining count |
@@ -103,7 +103,7 @@ M1 exports `Tx = PoolClient` and `withTx<T>(fn: (tx: Tx) => Promise<T>): Promise
 
 | Owner / file under server/src/modules | Function and effect |
 |---|---|
-| M1 intake/service.ts | `writeNotice(tx, bookingId, kind, eventKey): Promise<void>` renders from saved state and ignores duplicate event keys. `seedRush(tx, day): Promise<number[]>` upserts demo requests and returns the 20 booking IDs. |
+| M1 intake/service.ts | `writeNotice(tx, bookingId, kind, eventKey): Promise<void>` renders from saved state and ignores duplicate event keys. |
 | M2 dispatch/locks.ts | `lockCalendar(tx): Promise<void>` takes the schedule gate. `lockCrew(tx, bookingId, assetIds, operatorIds): Promise<void>` locks rows in canonical order. |
 | M2 dispatch/service.ts | `interruptCrew(tx, assignmentId, repairId): Promise<number[]>` marks current assignment interrupted and booking paused, releases future slots for broken asset, and writes notices. Returns affected future booking IDs. |
 | M3 operations/service.ts | `startJob(tx, assignmentId, meterStart): Promise<number>` returns segment ID. `finishJob(tx, segmentId, input): Promise<{booking_id:number,status:string,invoice_id:number|null}>` records work and calls M4 if eligible. |
