@@ -1,8 +1,11 @@
 import express, { Router } from 'express'
 import { now } from './lib/clock.js'
-import { pool } from './lib/db.js'
+import { pool, withTx } from './lib/db.js'
 import { ApiError, handleError } from './lib/errors.js'
 import { router as intakeRouter } from './modules/intake/routes.js'
+
+import { fieldApi } from './modules/field-api.js'
+import { lockCalendar, lockCrew } from './modules/dispatch/locks.js'
 
 export function createApp() {
   const app = express()
@@ -16,7 +19,9 @@ export function createApp() {
       const result = await pool.query<{ ready: boolean }>(`
         SELECT to_regclass('villages') IS NOT NULL AND to_regclass('farmers') IS NOT NULL
            AND to_regclass('fields') IS NOT NULL AND to_regclass('requests') IS NOT NULL
-           AND to_regclass('bookings') IS NOT NULL AND to_regclass('outbox') IS NOT NULL AS ready
+           AND to_regclass('bookings') IS NOT NULL AND to_regclass('outbox') IS NOT NULL
+           AND to_regclass('assignments') IS NOT NULL AND to_regclass('segments') IS NOT NULL
+           AND to_regclass('invoice_balances') IS NOT NULL AS ready
       `)
       ready = result.rows[0].ready
     } catch {
@@ -27,6 +32,7 @@ export function createApp() {
   })
 
   api.use(intakeRouter)
+  api.use(fieldApi({ withTx, now, lockCalendar, lockCrew, uploadDir: process.env.UPLOAD_DIR || 'uploads' }))
   app.use('/api', api)
   app.use((_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Route not found.')))
   app.use(handleError)

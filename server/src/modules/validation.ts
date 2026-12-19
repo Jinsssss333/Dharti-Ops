@@ -1,14 +1,7 @@
 import { z } from 'zod'
 
-export class ApiError extends Error {
-  status: number
-  code: string
-  constructor(status: number, code: string, message: string) {
-    super(message)
-    this.status = status
-    this.code = code
-  }
-}
+import { ApiError } from '../lib/errors.js'
+export { ApiError }
 
 export function required<T>(row: T | undefined, label: string): T {
   if (!row) throw new ApiError(404, 'NOT_FOUND', label + ' was not found.')

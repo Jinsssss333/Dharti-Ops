@@ -1,7 +1,6 @@
 import { Router, type ErrorRequestHandler } from 'express'
 import type { PoolClient } from 'pg'
 import { ApiError } from './validation.js'
-import { z } from 'zod'
 import { operationsRouter } from './operations/routes.js'
 import { financeRouter } from './finance/routes.js'
 
@@ -23,23 +22,8 @@ export function fieldApi(deps: FieldDependencies) {
 
 const handleError: ErrorRequestHandler = (err, _req, res, next) => {
   if (res.headersSent) return next(err)
-  if (err instanceof z.ZodError) {
-    return res
-      .status(400)
-      .json({
-        code: 'INVALID_INPUT',
-        message: 'Check request fields.',
-        fields: z.flattenError(err).fieldErrors,
-      })
-  }
-  if (err instanceof ApiError) {
-    return res.status(err.status).json({ code: err.code, message: err.message })
-  }
-  if (err.code === '23505')
-    return res.status(409).json({ code: 'DUPLICATE', message: 'This entry is already recorded.' })
-  if (err.code === 'LIMIT_FILE_SIZE')
-    return res.status(413).json({ code: 'PHOTO_SIZE', message: 'Photo exceeds 5 MiB.' })
-  if (err.name === 'MulterError')
-    return res.status(400).json({ code: 'BAD_UPLOAD', message: 'Select a single field photo.' })
+  if (err.code === '23505') return next(new ApiError(409, 'DUPLICATE', 'This entry is already recorded.'))
+  if (err.code === 'LIMIT_FILE_SIZE') return next(new ApiError(413, 'PHOTO_SIZE', 'Photo exceeds 5 MiB.'))
+  if (err.name === 'MulterError') return next(new ApiError(400, 'BAD_UPLOAD', 'Select a single field photo.'))
   next(err)
 }

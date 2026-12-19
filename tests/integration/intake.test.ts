@@ -113,3 +113,13 @@ test('a failed transaction rolls back schema changes and returns the connection'
   await expect(failure).rejects.toMatchObject({ code: '42P01' })
   expect(await request('/requests')).toEqual({ status: 200, body: { items: [] } })
 })
+
+test('field and finance routes share the intake app and migrated schema', async () => {
+  for (const path of ['/invoices', '/reports/dues?as_of=2026-12-19', '/jobs?operator_id=1&day=2026-12-19']) {
+    expect(await request(path)).toEqual({ status: 200, body: { items: [] } })
+  }
+  const missing = await request('/assignments/1/start', { meter_start: '0' })
+  expect(missing.status).toBe(404)
+  expect(missing.body).toMatchObject({ code: 'NOT_FOUND', fields: {} })
+  expect((await request('/invoices/1/payments', {})).status).toBe(400)
+})
