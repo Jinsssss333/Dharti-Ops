@@ -96,6 +96,8 @@ export function saveReport(kind, {invoice, report}, money, time) {
     const rows = [
       ['Farmer', invoice.farmer],
       ...invoice.lines.map(line => [line.label + ' · ' + line.asset_code, money(line.amount_p)]),
+      ...invoice.lines.filter(l=>l.segment_id).map(l=>[Number(l.engine_hours)+' meter h, '+Number(l.acres)+' acres',l.stuck_min+' min excluded']),
+      ['GST',invoice.tax_p?money(invoice.tax_p):money(0)+' (Exempt)'],
       ['Total', money(invoice.total_p)],
       ...invoice.payments.map(p => [p.method + ' · ' + time(p.paid_at), money(p.amount_p)]),
       ['Paid', money(invoice.paid_p)],

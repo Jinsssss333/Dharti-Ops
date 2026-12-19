@@ -111,3 +111,4 @@ main,.stack,article,form{grid-template-columns:minmax(0,1fr)}
 }
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f6f0;padding:14px;border-radius:10px}
 canvas{touch-action:none;width:100%;border:1px dashed #536a52;border-radius:8px}
+@media print{.owner-ledger,.ledger,main details{display:none!important}}

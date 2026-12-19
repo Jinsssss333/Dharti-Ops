@@ -1,3 +1,4 @@
+import QRCode from 'qrcode'
 import { Router } from 'express'
 import { z } from 'zod'
 import type { FieldDependencies } from '../field-api.js'
@@ -6,6 +7,44 @@ import { payment, recordPayment } from './service.js'
 
 export function financeRouter({ withTx, now }: FieldDependencies) {
   const router = Router()
+  router.get('/upi-qr',async (_req,res) => {
+    const address = process.env.UPI_ID?.trim()
+    if (!address || !/^[\w.-]+@[\w.-]+$/.test(address)) {
+      res.json({configured:false})
+      return
+    }
+    const query = new URLSearchParams({pa:address,pn:process.env.UPI_NAME || 'Dharti Ops',cu:'INR'})
+    res.json({configured:true,address,qr:await QRCode.toDataURL('upi://pay?'+query,{width:240})})
+  })
+
+  router.post('/invoices/:id/khata',async (req,res) => {
+    const id = pathId.parse(req.params.id)
+    const {due_on} = z.strictObject({due_on:z.iso.date()}).parse(req.body)
+    const result = await withTx(async tx=>{
+      await tx.query('SELECT id FROM invoices WHERE id=$1 FOR UPDATE',[id])
+      const updated = await tx.query(`UPDATE invoices SET khata=true,due_on=$2
+        WHERE id=$1 AND $2::date >= ($3::timestamptz AT TIME ZONE 'Asia/Kolkata')::date
+        AND EXISTS(SELECT 1 FROM invoice_balances WHERE id=$1 AND due_p>0)
+        RETURNING id,due_on::text`,[id,due_on,now()])
+      if (!updated.rowCount) throw new ApiError(409,'KHATA','Choose an outstanding invoice and a due date from today onwards.')
+      return updated.rows[0]
+    })
+    res.json(result)
+  })
+
+  router.post('/invoices/:id/reminder',async (req,res) => {
+    const id = pathId.parse(req.params.id)
+    const result = await withTx(async tx=>{
+      await tx.query('SELECT id FROM invoices WHERE id=$1 FOR UPDATE',[id])
+      const updated = await tx.query(`UPDATE invoices SET reminders=reminders+1,last_reminded_at=$2
+        WHERE id=$1 AND khata AND EXISTS(SELECT 1 FROM invoice_balances WHERE id=$1 AND due_p>0)
+        RETURNING id,reminders`,[id,now()])
+      if (!updated.rowCount) throw new ApiError(409,'REMINDER','Select an outstanding Khata invoice.')
+      return updated.rows[0]
+    })
+    res.json(result)
+  })
+
   router.get('/invoices', async (req, res) => {
     const filters = z
       .strictObject({ farmer_id: pathId.optional(), booking_id: pathId.optional() })
@@ -15,9 +54,9 @@ export function financeRouter({ withTx, now }: FieldDependencies) {
         (
           await tx.query(
             `
-      SELECT b.*, b.due_on::text AS due_on FROM invoice_balances b
-      WHERE ($1::int IS NULL OR farmer_id=$1) AND ($2::int IS NULL OR booking_id=$2)
-      ORDER BY issued_at DESC, id DESC`,
+      SELECT b.*, b.due_on::text AS due_on,i.khata,i.reminders,f.name AS farmer,v.name AS village FROM invoice_balances b JOIN invoices i USING(id) JOIN farmers f ON f.id=b.farmer_id JOIN villages v ON v.id=f.village_id
+      WHERE ($1::int IS NULL OR b.farmer_id=$1) AND ($2::int IS NULL OR b.booking_id=$2)
+      ORDER BY b.issued_at DESC, b.id DESC`,
             [filters.farmer_id, filters.booking_id],
           )
         ).rows,
@@ -34,8 +73,8 @@ export function financeRouter({ withTx, now }: FieldDependencies) {
       )
       const header = await tx.query(
         `
-        SELECT i.*, i.due_on::text AS due_on, f.name AS farmer, b.ticket, b.agreed_acres
-        FROM invoice_balances i JOIN farmers f ON f.id=i.farmer_id
+        SELECT i.*, inv.khata,inv.reminders,inv.last_reminded_at,i.due_on::text AS due_on, f.name AS farmer, b.ticket, b.agreed_acres
+        FROM invoice_balances i JOIN invoices inv USING(id) JOIN farmers f ON f.id=i.farmer_id
         LEFT JOIN bookings b ON b.id=i.booking_id WHERE i.id=$1`,
         [invoiceId],
       )

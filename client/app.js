@@ -250,21 +250,41 @@ function store({stock,farmers}){
     form('return:'+r.id,field('Return condition','in_condition')+check('Damaged','damaged')+cash('Damage deduction (₹)','damage',0),'Complete return')),'No tools on loan'))
   return columns(checkout,repairs+returns)
 }
+function ownerFinance(report,stock){
+  const code=id=>stock.assets.find(a=>a.id===id)?.code||'#'+id
+  const equipment=kind=>select('Machine','asset_id',stock.assets.filter(a=>a.kind===kind).map(a=>[a.id,a.code]))
+  const payroll=card('Operator payroll',list(report.payroll,p=>row(p.name,p.worked_hours+' billable hours',money(p.estimated_pay_p)),'No operator hours in this period'))
+  const emi=card('Tractor instalments',list(report.emis,e=>row(code(e.asset_id),money(e.amount_p)+' · '+e.due_on,
+    e.paid_at?badge('Paid'):form('emiPaid:'+e.id,'','Mark paid')),'No instalments in this period')+
+    fold('Add instalment',form('emi',equipment('TRACTOR')+field('Due date','due_on','date')+cash('Amount (₹)','amount'),'Save instalment')))
+  const stages=['APPLIED','INSPECTION','SANCTIONED','DISBURSED']
+  const claims=card('Harvester subsidy',list(report.claims,c=>{
+    const next=stages[stages.indexOf(c.stage)+1]
+    return row(code(c.asset_id),c.stage+' · '+money(c.claim_p),next?form('stage:'+c.id,'','Advance to '+next):badge('Disbursed'))
+  },'No claims submitted')+fold('Apply for 40% subsidy',form('claim',equipment('COMBINE')+cash('Eligible cost (₹)','basis'),'Record application')))
+  return '<div class="owner-ledger">'+columns(payroll,emi+claims)+'</div>'
+}
 function billing({report,invoices,dues,invoice,stock}){
   const totals=owner?[['Billed',report.billed_p],['Collected',report.collected_p],['Outstanding',report.outstanding_p],
     ['Revenue less diesel & repairs',report.by_machine.reduce((total,m)=>total+m.revenue_less_diesel_repairs_p,0)]]:[]
   const stats=`<div class="stats">${totals.map(([title,n])=>`<article><small>${title}</small><strong>${money(n)}</strong></article>`).join('')}</div>`
-  const selector=select('Invoice · all dates','invoice',invoices.map(i=>[i.id,i.number+' · '+money(i.due_p)+' due']),invoice?.id)
+  const selector=select('Invoice · all dates','invoice',invoices.map(i=>[i.id,i.number+' · '+i.farmer+' · '+money(i.due_p)+' due']),invoice?.id)
   const receipt=invoice?row(invoice.number,invoice.farmer,badge(invoice.status))+
-    invoice.lines.map(l=>row(l.label,l.asset_code,money(l.amount_p))).join('')+
-    row('Total',money(invoice.total_p),'')+invoice.payments.map(p=>row(p.method,time(p.paid_at),money(p.amount_p))).join('')+
+    invoice.lines.map(l=>row(l.label,l.asset_code+(l.segment_id?' · '+Number(l.engine_hours)+' meter h · '+l.stuck_min+' min excluded · '+Number(l.acres)+' acres':''),money(l.amount_p))).join('')+
+    row('GST',invoice.tax_p?money(invoice.tax_p):'₹0 (Exempt)')+row('Total',money(invoice.total_p),'')+invoice.payments.map(p=>row(p.method,time(p.paid_at),money(p.amount_p))).join('')+
     row('Balance due',invoice.due_on,badge(money(invoice.due_p),invoice.due_p>0))+button('Download receipt PDF','receipt')+button('Print receipt','print')+
     (invoice.due_p>0?form('pay:'+invoice.id,cash('Payment amount (₹)','amount',invoice.due_p/100)+
-      select('Method','method',['CASH','UPI'],'CASH')+'<div id="reference"></div>','Record payment'):''):
+      select('Method','method',['CASH','UPI'],'CASH')+'<div id="reference"></div>','Record payment')+
+      fold(invoice.khata?'Mandi Khata · '+invoice.reminders+' reminders':'Defer balance to Mandi Khata',
+        '<p>Credit remains outstanding until a payment is received.</p>'+
+        form('khata:'+invoice.id,field('Agreed due date','due_on','date',invoice.due_on),'Save due date')+
+        (invoice.khata?form('reminder:'+invoice.id,'<small>Log a reminder you already gave the farmer.</small>','Record reminder'):'')):''):
     '<div class="empty">Select an invoice to view payment details.</div>'
+  const ledger=card('Mandi Khata',list(invoices.filter(i=>i.khata&&i.due_p>0),i=>
+    row(i.farmer+' · '+i.village,money(i.due_p)+' due '+i.due_on+' · '+i.reminders+' reminders',button(escape(i.number),'invoice:'+i.id)),'No outstanding Khata balances'))
   const held=card('Billing Held',list(stock.disputed_segments,s=>fold(escape(s.ticket)+' · disputed',
     row(s.note,Number(s.acres)+' acres')+form('accept:'+s.id,field('Acknowledgement','note')+check('Confirm area difference','variance'),'Accept work')),'No disputed work'))
-  if(!owner)return columns(card('Payment Recording',selector+receipt),held)
+  if(!owner)return columns(card('Payment Recording','<div class="invoice-picker">'+selector+'</div>'+receipt),'<div class="ledger">'+ledger+held+'</div>')
   const balances=card('Balances by village and farmer',list(report.by_village,v=>fold(escape(v.name)+' · '+money(v.due_p),
     list(dues.filter(d=>d.village_id===v.village_id),d=>row(d.name,d.overdue_days+' days overdue · '+money(d.due_p),button(escape(d.number),'invoice:'+d.invoice_id)),'No outstanding balances')),'No village balances'))
   const downloads = '<div class="actions">'+
@@ -272,7 +292,7 @@ function billing({report,invoices,dues,invoice,stock}){
     (dues.length ? button('Balances CSV · '+report.to,'csv:dues') : '')+
     button('Download report PDF','report')+'</div>'
   return downloads+fields(field('From (IST)','from','date',report.from)+field('Through (IST)','to','date',report.to))+stats+
-    columns(card('Payment Recording','<div class="invoice-picker">'+selector+'</div>'+receipt),'<div class="stack ledger">'+balances+held+'</div>')
+    columns(card('Payment Recording','<div class="invoice-picker">'+selector+'</div>'+receipt),'<div class="stack ledger">'+ledger+balances+held+'</div>')+ownerFinance(report,stock)
 }
 async function load(key,query,date){
   const items=async path=>(await api(path)).items
@@ -350,7 +370,7 @@ function navigate(name,value){
   else params.delete(name)
   location.hash=page+'?'+params
 }
-main.onchange=({target})=>{
+main.onchange=async ({target})=>{
   const {name,value}=target
   if(['operator','invoice','day','from','to'].includes(name)) navigate(name,value)
   if(name==='farmer_id'&&target.form.dataset.action==='book')plots()
@@ -361,6 +381,13 @@ main.onchange=({target})=>{
     linked.required=!linked.disabled
   }
   if(name==='method')$('#reference').innerHTML=value==='UPI'?field('Manually verified UPI UTR · 12 digits','reference','text','','required pattern="[0-9]{12}" inputmode="numeric"'):''
+  if(name==='method'&&value==='UPI'){
+    const area=$('#reference')
+    try{
+      const result=await api('upi-qr')
+      if(result.configured&&target.value==='UPI')area.insertAdjacentHTML('beforeend','<img width="200" alt="UPI QR" src="'+escape(result.qr)+'"><p>Pay to '+escape(result.address)+'</p>')
+    }catch{ $('#notice').textContent='QR unavailable. Verify the UPI reference manually.' }
+  }
   if(name==='photo')delete target.form.dataset.photo
 }
 document.addEventListener('click',event=>{
@@ -555,6 +582,25 @@ async function submit(formNode){
     case 'accept':{
       const result=await api('segments/'+id+'/accept',{note:values.note,variance_confirmed:Boolean(values.variance)})
       return 'Work accepted. Booking '+result.status.toLowerCase()+'.'
+    }
+    case 'khata':
+    case 'reminder':
+      await api('invoices/'+id+'/'+kind,values)
+      return kind==='khata'?'Balance deferred. No payment recorded.':'Reminder logged.'
+    case 'emi':
+      await api('emis',{asset_id:Number(values.asset_id),due_on:values.due_on,amount_p:paise(values.amount)})
+      return 'Instalment saved. Select its date range to view it.'
+    case 'emiPaid':
+      await api('emis/'+id+'/pay',{})
+      return 'Instalment marked paid.'
+    case 'claim':
+      await api('claims',{asset_id:Number(values.asset_id),basis_p:paise(values.basis)})
+      return 'Application recorded.'
+    case 'stage':{
+      const stages=['APPLIED','INSPECTION','SANCTIONED','DISBURSED']
+      const current=data.report.claims.find(c=>c.id===Number(id)).stage
+      await api('claims/'+id,{stage:stages[stages.indexOf(current)+1]},'PATCH')
+      return 'Claim updated.'
     }
     case 'pay':
       await api('invoices/'+id+'/payments',{amount_p:paise(values.amount),method:values.method,reference:values.reference,payment_key:retryKey()})
