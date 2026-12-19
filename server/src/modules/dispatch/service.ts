@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { token } from './token.js'
 import { isDeepStrictEqual } from 'node:util'
 import { now } from '../../lib/clock.js'
 import type { Tx } from '../../lib/db.js'
@@ -9,9 +9,7 @@ import { calendar, lockWave } from './repo.js'
 import { plan } from './planner.js'
 import type { RequestPlan, Proposal } from './schemas.js'
 
-export function token(value: unknown) {
-  return createHash('sha256').update(JSON.stringify(value)).digest('hex')
-}
+export { interruptCrew } from './recovery.js'
 
 export async function previewWave(tx: Tx, input: RequestPlan) {
   const data = await calendar(tx)
