@@ -7,12 +7,12 @@ import { locationValues, showMap } from './location.js'
 import { exportRecords } from './exports.js'
 
 const pages = {
-  access: ['Team','Team & access','Create staff accounts and control access to each workspace.','M4 20v-3a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v3 M15 6a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M21 5v6 M18 8h6'],
-  desk: ['Desk', 'Desk & Booking', 'Log missed calls, verify fields and queue service tickets.', 'M3 4h18v16H3z M3 13h5l2 3h4l2-3h5'],
-  dispatch: ['Dispatch', 'Dispatch Board', 'Assign tickets to machines and crews, or manage rain delays.', 'M3 5h18v16H3z M7 3v4m10-4v4M3 10h18M12 13v3l3 1'],
-  jobs: ['Jobs', 'Field Operator — My Jobs', 'Start jobs, record readings and capture farmer review.', 'M5 4h14v18H5z M9 2h6v4H9z M8 14l3 3 5-6'],
-  store: ['Store', 'Store & Mechanic', 'Issue tools, inspect returns and track repairs.', 'M15 3a6 6 0 0 0-6 8L2 18l4 4 7-7a6 6 0 0 0 8-7l-4 4-5-5 4-4z'],
-  billing: ['Billing', 'Billing & Owner', 'Record payments and review village and farmer balances.', 'M5 2l3 2 4-2 4 2 3-2v20l-3-2-4 2-4-2-3 2z M9 8h6M9 12h6M9 16h4']
+  access: ['Team','Team & access','M4 20v-3a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v3 M15 6a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M21 5v6 M18 8h6'],
+  desk: ['Desk', 'Bookings', 'M3 4h18v16H3z M3 13h5l2 3h4l2-3h5'],
+  dispatch: ['Dispatch', 'Dispatch Board', 'M3 5h18v16H3z M7 3v4m10-4v4M3 10h18M12 13v3l3 1'],
+  jobs: ['Jobs', 'Field jobs', 'M5 4h14v18H5z M9 2h6v4H9z M8 14l3 3 5-6'],
+  store: ['Store', 'Store & repairs', 'M15 3a6 6 0 0 0-6 8L2 18l4 4 7-7a6 6 0 0 0 8-7l-4 4-5-5 4-4z'],
+  billing: ['Billing', 'Billing & reports', 'M5 2l3 2 4-2 4 2 3-2v20l-3-2-4 2-4-2-3 2z M9 8h6M9 12h6M9 16h4']
 }
 const $ = selector => document.querySelector(selector)
 const main = $('main')
@@ -25,7 +25,7 @@ const money = paise => '₹' + (paise / 100).toLocaleString('en-IN',{maximumFrac
 const time = value => new Date(value).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})
 const india = date => new Date(+date + 330 * 60000).toISOString().slice(0,16)
 const stamp = local => local + ':00+05:30'
-const icon = key => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${pages[key][3]}"/></svg>`
+const icon = key => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${pages[key][2]}"/></svg>`
 const badge = (value,wait=false) => `<mark class="${wait?'wait':''}">${escape(value)}</mark>`
 const link = (page,text,params='') => `<a class="btn" href="#${page}${params}">${text}</a>`
 const actionPermissions={
@@ -97,9 +97,9 @@ const allowed=[
   (can('invoices.view')||can('reports.view')||can('disputes.view'))&&'billing',
   'access'
 ].filter(Boolean)
-if(mechanic) pages.dispatch.splice(1,2,'Equipment availability','Read-only view of the fleet and repair locks.')
-if(!owner)pages.billing.splice(1,2,'Billing','Review billing and payments.')
-if(!manager)pages.access.splice(1,2,'My access','Review your permissions and request access.')
+if(mechanic) pages.dispatch[1]='Equipment availability'
+if(!owner)pages.billing[1]='Billing'
+if(!manager)pages.access[1]='My access'
 const ownerOnly = content => owner ? content : ''
 const newPassword = required => field('New password (10+ characters)','password','password','','minlength="10" autocomplete="new-password" '+(required?'required':''))
 function access(data){
@@ -207,18 +207,18 @@ function desk({requests,farmers,villages}){
         button('Convert to booking','use:'+r.id+':'+f.id))).join('')
   },'No missed calls or requests')+
     fold('Log a call',form('call',field('Phone','phone','tel')+select('Source','source',['MISSED','CALL','VOICE'],'MISSED')+
-      field('Call notes (optional)','transcript','text','','maxlength="4000"')+dictation('transcript'),'Save request')),badge(open.length+' open'))
+      field('Call notes (optional)','transcript','text','','maxlength="4000"')+dictation('transcript'),'Save request')))
   const village = select('Village','village_id',villages.map(v=>[v.id,v.name]),selectedVillage)
   const farmer = select('Farmer','farmer_id',farmerOptions(farmers),selectedFarmer)
   const search = card('Farmer & Field Search',field('Search name, phone or survey number','search','search','','')+
     '<div id="matches" aria-live="polite"></div>')
-  const booking = !can('bookings.create')?'':card('Create Booking Ticket',form('book',
+  const booking = !can('bookings.create')?'':card('Booking details',form('book',
     select('Request','request', [...(can('calls.create')?[['new','New manual booking']]:[]),...open.map(r=>[r.id,r.phone+' · '+r.source+' #'+r.id])],selectedRequest||'new')+
     '<h3>1. Farmer &amp; Field Verification</h3>'+farmer+'<div id="plot"></div>'+
     '<h3>2. Service &amp; Requested Window</h3>'+select('Service','service',[['ROTAVATOR','Rotavator · ₹1,000/hour'],['DRILL','Drill · ₹900/acre'],['HARVEST','Harvest · ₹2,000/acre']])+
-    windows()+'<h3>3. Area &amp; Agreed Rate</h3><div id="agreement" aria-live="polite"></div>','Log queued ticket'),badge('Awaiting dispatch',true))
+    windows()+'<h3>3. Area &amp; Agreed Rate</h3><div id="agreement" aria-live="polite"></div>','Create booking'))
   const tickets = card('Recent Tickets', list(recent,t=>row(t.ticket,t.service,badge(t.status,t.status==='QUEUED')),'No tickets yet'),
-    !can('exports.download')?'':recent.length ? button('All bookings CSV','csv:bookings') : '<small>CSV available after your first booking.</small>')
+    !can('exports.download')?'':recent.length ? button('All bookings CSV','csv:bookings') : '')
   const copilot=card('Dharti Copilot',fold('Draft a booking from call notes',
     form('draft',field('Farmer, village, crop, service and timing','text')+
       '<p>Checks saved fields and previews a 60-minute slot. Review the draft before booking.</p>','Prepare draft'))+
@@ -316,12 +316,12 @@ function inventory(stock){
   const parts=card('Spare parts',list(stock.parts,p=>fold(escape(p.name+' · '+p.code+' · '+p.on_hand+' on hand'),
     row(p.name,p.on_hand+' on hand · reorder at '+p.reorder_at)+form('stock:'+p.id,fields(count('On hand','on_hand',p.on_hand)+count('Restock at','reorder_at',p.reorder_at)),'Update stock')),'No spare parts registered')+
     fold('Register part',form('part',field('Code','code')+field('Name','name')+select('Fits','asset_kind',types)+
-      fields(count('On hand','on_hand')+count('Restock at','reorder_at')),'Save part')),badge(stock.low_stock.length+' low',stock.low_stock.length>0))
+      fields(count('On hand','on_hand')+count('Restock at','reorder_at')),'Save part')),stock.low_stock.length?badge(stock.low_stock.length+' low',true):'')
   const tags=card('Tool tags',list(stock.tools,t=>row(t.code,t.available?'Available':t.rental_id?'On loan':t.condition,button('Print QR','tag:'+t.id)),'Register a pump or sprayer to print its serial.'))
   return columns(parts,tags)
 }
 function store({stock,farmers}){
-  const checkout=card('Tool Serial Search & Checkout',form('checkout',
+  const checkout=card('Tool checkout',form('checkout',
     field('Tool serial','serial','search')+'<div id="serial"></div>'+
     select('Borrower','farmer_id',farmerOptions(farmers))+field('Condition at issue','out_condition')+
     fields(field('Deposit (₹)','deposit','number',1000,'readonly')+field('Due back (IST)','due_at','datetime-local')),
@@ -330,8 +330,8 @@ function store({stock,farmers}){
       select('Home zone','home_zone',zones)+decimal('Meter','meter','0')+field('Next service meter (optional)','next_service','number','','min="0" step="any"'),'Register asset'))))
   const repairs=card('Mechanic Bay',list(stock.open_repairs,r=>fold(escape(r.code+' · '+r.issue),
     row(r.code,r.issue)+form('repair:'+r.id,cash('Repair cost (₹)','cost')+field('Next service meter (optional)','next_service','number','','min="0" step="any"'),'Resolve repair')),'No units in repair')+
-    fold('Schedule repair',form('maintenance',select('Equipment','asset_id',stock.assets.map(a=>[a.id,a.code]))+field('Issue','issue')+select('Required part (optional)','part_id',stock.parts.map(p=>[p.id,p.code+' · '+p.name])).replace('required',''),'Open repair')),badge(stock.open_repairs.length+' active'))
-  const returns=card('Overdue Returns & Inspection',list(stock.rentals,r=>fold(escape(r.code+' · '+r.name+' · '+(r.overdue?r.days_overdue+' days overdue':'Due '+time(r.due_at))),
+    fold('Schedule repair',form('maintenance',select('Equipment','asset_id',stock.assets.map(a=>[a.id,a.code]))+field('Issue','issue')+select('Required part (optional)','part_id',stock.parts.map(p=>[p.id,p.code+' · '+p.name])).replace('required',''),'Open repair')))
+  const returns=card('Returns',list(stock.rentals,r=>fold(escape(r.code+' · '+r.name+' · '+(r.overdue?r.days_overdue+' days overdue':'Due '+time(r.due_at))),
     row(r.name,'Due '+time(r.due_at))+form('return:'+r.id,field('Return condition','in_condition')+check('Damaged','damaged')+cash('Damage deduction (₹)','damage',0),'Complete return')),'No tools on loan'))
   const alerts=[
     ...stock.service_due.map(a=>button(escape(a.code)+' · service due by '+Number(a.overdue_hours)+' h','service:'+a.id)),
@@ -378,7 +378,7 @@ function billing({report,invoices,dues,invoice,stock}){
     row(i.farmer+' · '+i.village,money(i.due_p)+' due '+i.due_on+' · '+i.reminders+' reminders',button(escape(i.number),'invoice:'+i.id)),'No outstanding Khata balances'))
   const held=card('Billing Held',list(stock.disputed_segments,s=>fold(escape(s.ticket)+' · disputed',
     row(s.note,Number(s.acres)+' acres')+form('accept:'+s.id,field('Acknowledgement','note')+check('Confirm area difference','variance'),'Accept work')),'No disputed work'))
-  const recording=can('invoices.view')?card('Payment Recording','<div class="invoice-picker">'+selector+'</div>'+receipt):''
+  const recording=can('invoices.view')?card('Invoice & payments','<div class="invoice-picker">'+selector+'</div>'+receipt):''
   const payments=[
     ['payments','Invoices',recording && columns(recording,'<div class="ledger">'+ledger+'</div>')],
     ['held','Disputes',can('disputes.view') && held,stock.disputed_segments.length]
@@ -387,7 +387,7 @@ function billing({report,invoices,dues,invoice,stock}){
   const balances=card('Balances by village and farmer',list(report.by_village,v=>fold(escape(v.name)+' · '+money(v.due_p),
     list(dues.filter(d=>d.village_id===v.village_id),d=>row(d.name,d.overdue_days+' days overdue · '+money(d.due_p),button(escape(d.number),'invoice:'+d.invoice_id)),'No outstanding balances')),'No village balances'))
   const downloads = '<div class="actions">'+
-    (invoices.length ? button('All invoices CSV','csv:invoices') : '<small>CSV available after your first invoice.</small>')+
+    (invoices.length ? button('All invoices CSV','csv:invoices') : '')+
     (dues.length ? button('Balances CSV · '+report.to,'csv:dues') : '')+
     button('Download report PDF','report')+'</div>'
   const dates=fields(field('From (IST)','from','date',report.from)+field('Through (IST)','to','date',report.to))
@@ -459,7 +459,6 @@ async function render(message=''){
   day=/^\d{4}-\d\d-\d\d$/.test(params.get('day'))?params.get('day'):india(new Date()).slice(0,10)
   document.title=pages[page][1]+' · Dharti Ops'
   $('h1').innerHTML=icon(page)+escape(pages[page][1])
-  $('header p').textContent=pages[page][2]
   const labels={desk:'Bookings',dispatch:mechanic?'Availability':'Dispatch',jobs:'Field jobs',store:'Store & repairs',billing:'Billing',access:manager?'Team & access':'My access'}
   $('nav').innerHTML=Object.keys(labels).filter(id=>allowed.includes(id)).map(id=>
     `<a href="#${id}" ${id===page?'aria-current="page"':''}>${icon(id)}<span>${labels[id]}</span><b>${id==='access'&&!manager?'Access':pages[id][0]}</b></a>`).join('')
@@ -467,7 +466,7 @@ async function render(message=''){
   $('.profile').innerHTML=button('<b>'+initials+'</b><span>'+escape(user.name)+'<small>'+escape(user.role_name)+'</small></span>','account')
   const mobile='<div class="mobile-tools">'+button('Search','palette')+button('Account','account')+'</div>'
   $('header .actions').innerHTML=mobile+'<span id="access-notice" aria-live="polite"></span>'+
-    button('Refresh','refresh')+(page==='dispatch'&&allowed.includes('desk')&&can('bookings.create')?link('desk','New booking','?view=booking'):'')
+    (page==='dispatch'&&allowed.includes('desk')&&can('bookings.create')?link('desk','New booking','?view=booking'):'')
   $('nav [aria-current]')?.scrollIntoView({block:'nearest',inline:'nearest'})
   showNotices(user)
   $('#notice').textContent=message
@@ -494,7 +493,7 @@ async function render(message=''){
       agreement()
     }
   }catch(error){
-    if(current===version) main.innerHTML=card('Unable to load '+pages[page][0],`<p role="alert">${escape(error.message)}</p>`+button('Retry','refresh'))
+    if(current===version) main.innerHTML=card('Unable to load '+pages[page][0],`<p role="alert">${escape(error.message)}</p>`+button('Retry','retry'))
   }
 }
 function filter(input){
@@ -633,7 +632,7 @@ document.addEventListener('click',event=>{
     }).catch(error=>$('#notice').textContent=error.message)
   }
   if(kind==='account')accountDialog()
-  if(kind==='refresh')location.reload()
+  if(kind==='retry')render()
   if(kind==='setup'){
     const panel=$('#setup-'+id)
     const opening=panel.hidden

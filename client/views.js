@@ -6,7 +6,7 @@ export function views(params, entries, preferred) {
   const selected = [params.get('view'), preferred].find(key =>
     available.some(([id]) => key === id)) || available[0][0]
   const buttons = available.map(([id, label, , count]) =>
-    `<button type="button" data-view="${id}" aria-controls="panel-${id}" aria-pressed="${id === selected}">${label}${count == null ? '' : ' <span>'+count+'</span>'}</button>`).join('')
+    `<button type="button" data-view="${id}" aria-controls="panel-${id}" aria-pressed="${id === selected}">${label}${!count ? '' : ' <span>'+count+'</span>'}</button>`).join('')
   const panels = available.map(([id, label, content]) =>
     `<div class="task-panel" id="panel-${id}" aria-label="${label}" role="region" ${id === selected ? '' : 'hidden'}>${content}</div>`).join('')
   return '<div class="view-picker" role="group" aria-label="Workspace views">'+buttons+'</div>'+panels

@@ -72,7 +72,6 @@ input,select,button,summary{scroll-margin-block:30px 110px}
 @media(max-width:800px){
  header{background:var(--green);color:white;padding:14px 16px}
  header svg{display:block;flex-shrink:0}
- header p{color:#e0efdf}
  header .actions>*{background:#2e5a38;border:1px solid #9fd0a5;color:white;font-size:14px;padding:9px 6px}
  header :focus-visible{outline-color:white}
  input,select{font-size:16px}
@@ -175,11 +174,11 @@ header .actions{align-items:center;gap:8px}
   .profile span{min-width:0;overflow-wrap:anywhere}
   .profile small{margin:0;font-weight:400;font-size:12px}
   .profile button:hover,.finder:hover{background:var(--sand)}
-  header{padding:22px 32px}
+  header{padding:16px 32px}
   main{padding:24px 32px}
 }
 @media screen and (max-width:800px){
-  .finder,.profile,header p{display:none}
+  .finder,.profile{display:none}
   .mobile-tools{display:contents}
   header{gap:10px}
   header .actions button{font-size:13px;flex:auto;min-height:44px}
