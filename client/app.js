@@ -1,3 +1,4 @@
+import { views, showView } from './views.js'
 import {team as accessPanel,saveAccess} from './access.js'
 import { clusterMap, palette } from './insights.js'
 import { signaturePad } from './signature.js'
@@ -223,8 +224,13 @@ function desk({requests,farmers,villages}){
       '<p>Checks saved fields and previews a 60-minute slot. Review the draft before booking.</p>','Prepare draft'))+
     (can('insights.view')?fold('Ask about operations',form('query',field('Overdue tools, village dues'+(can('reports.view')?' or diesel costs':''),'text'),'Run local query')+
     '<div id="answer" role="status"></div>'):''))
-  return setup(villages,farmers,village,farmer)+columns(inbox+search+copilot,booking+tickets)+
-    (data.map?card('Indore · Operations map','<div id="map">'+clusterMap(data.map,false,{escape,money,row,badge})+'</div>'):'')
+  const directory=setup(villages,farmers,village,farmer)
+  return views(params,[
+    ['inbox','Requests',columns(inbox,tickets),open.length],
+    ['booking','New booking',booking && columns(search+copilot,booking)],
+    ['directory','Farmers &amp; fields',directory+(booking?'':search+copilot)],
+    ['map','Village map',data.map && card('Village activity','<div id="map">'+clusterMap(data.map,false,{escape,money,row,badge})+'</div>')]
+  ],farmers.some(f=>f.fields.length)?'inbox':'directory')
 }
 function plots(){
   const farmer = data.farmers.find(f=>f.id===Number($('[data-action="book"] select[name=farmer_id]').value))
@@ -253,9 +259,9 @@ function dispatch({board,recovery}){
     (fold('Register operator',form('operator',field('Name','name')+field('Code','code')+select('Home zone','home_zone',zones)+cash('Hourly wage (₹)','wage'),'Save operator'))))
   const queue = card('Waiting for dispatch',list(board.queue,b=>fold(escape(b.ticket+' · '+b.farmer+' · '+b.service),
     row(b.label+' · '+Number(b.agreed_acres)+' ac',time(b.window_start_at)+' – '+time(b.window_end_at),badge(b.status,true))+
-    form('cancel:'+b.id,field('Cancellation reason','reason','text','','required minlength="10"'),'Cancel ticket')+
     form('preview:'+b.id,fields(field('Earliest (IST)','earliest_at','datetime-local',day+'T06:00')+
-      field('Minutes','minutes','number',60,'required min="1" max="720"'))+ownerOnly(field('Queue override reason (only to skip priority)','override_reason','text','','minlength="10"')),'Auto-match crew')),
+      field('Minutes','minutes','number',60,'required min="1" max="720"'))+ownerOnly(field('Queue override reason (only to skip priority)','override_reason','text','','minlength="10"')),'Auto-match crew')+
+    (b.status==='QUEUED'?fold('Cancel ticket',form('cancel:'+b.id,field('Cancellation reason','reason','text','','required minlength="10"'),'Review cancellation')):'')),
     'No queued tickets') ,badge(board.queue.length+' queued'))
   const reserved=board.reservations.filter(s=>s.state==='RESERVED')
   const bulk=[...new Map(reserved.map(s=>[s.village_id,s.village]))].map(([id,name])=>
@@ -264,7 +270,13 @@ function dispatch({board,recovery}){
     (can('jobs.all')?link('jobs','View jobs','?day='+day+'&operator='+s.operator_id):''))+
     (s.state==='RESERVED'?fold('Delay '+escape(s.ticket),form('delay:'+s.id,windows(),'Preview delay')):''),'No reservations for this day'))
   const locks=card('Mechanic Locks',list(recovery.repairs,r=>row(r.code,r.issue,badge(r.state,true)),'No units in repair'))
-  return dayPicker()+columns(roster+locks+card('Rain Delays & Recovery',list(recovery.paused,b=>row(b.ticket,Number(b.remaining_acres)+' acres remaining'),'No paused jobs')),queue+slots)
+  const paused=card('Paused work',list(recovery.paused,b=>row(b.ticket,Number(b.remaining_acres)+' acres remaining'),'No paused jobs'))
+  return dayPicker()+views(params,[
+    ['queue','Queue',queue,board.queue.length],
+    ['schedule','Schedule',slots,board.reservations.length],
+    ['recovery','Recovery',columns(paused,locks),recovery.paused.length],
+    ['resources','Resources',roster]
+  ],board.queue.length?'queue':'schedule')
 }
 function jobs({board,jobs}){
   const picker=operator?dayPicker():fields(dayPicker()+select('Operator','operator',board.operators.map(o=>[o.id,o.name+' · '+o.code]),params.get('operator')))
@@ -297,7 +309,7 @@ function inventory(stock){
     fold('Register part',form('part',field('Code','code')+field('Name','name')+select('Fits','asset_kind',types)+
       fields(count('On hand','on_hand')+count('Restock at','reorder_at')),'Save part')),badge(stock.low_stock.length+' low',stock.low_stock.length>0))
   const tags=card('Tool tags',list(stock.tools,t=>row(t.code,t.available?'Available':t.rental_id?'On loan':t.condition,button('Print QR','tag:'+t.id)),'Register a pump or sprayer to print its serial.'))
-  return parts+tags
+  return columns(parts,tags)
 }
 function store({stock,farmers}){
   const checkout=card('Tool Serial Search & Checkout',form('checkout',
@@ -317,7 +329,11 @@ function store({stock,farmers}){
     ...stock.low_stock.map(p=>button(escape(p.name)+' · '+p.on_hand+' left','focus:stock:'+p.id)),
     ...stock.rentals.filter(r=>r.overdue).map(r=>button(escape(r.code)+' · '+r.days_overdue+' days late','focus:return:'+r.id))
   ]
-  return (alerts.length?'<div class="actions radar">'+alerts.join('')+'</div>':'')+columns(checkout+inventory(stock),repairs+returns)
+  return (alerts.length?'<div class="actions radar">'+alerts.join('')+'</div>':'')+views(params,[
+    ['rentals','Tool rentals',checkout?columns(checkout,returns):returns,stock.rentals.length],
+    ['repairs','Maintenance',repairs,stock.open_repairs.length],
+    ['inventory','Parts &amp; labels',inventory(stock)]
+  ])
 }
 function ownerFinance(report,stock){
   const code=id=>stock.assets.find(a=>a.id===id)?.code||'#'+id
@@ -354,15 +370,21 @@ function billing({report,invoices,dues,invoice,stock}){
   const held=card('Billing Held',list(stock.disputed_segments,s=>fold(escape(s.ticket)+' · disputed',
     row(s.note,Number(s.acres)+' acres')+form('accept:'+s.id,field('Acknowledgement','note')+check('Confirm area difference','variance'),'Accept work')),'No disputed work'))
   const recording=can('invoices.view')?card('Payment Recording','<div class="invoice-picker">'+selector+'</div>'+receipt):''
-  if(!report)return columns(recording,(recording?ledger:'')+(can('disputes.view')?held:''))
+  const payments=[
+    ['payments','Invoices',recording && columns(recording,'<div class="ledger">'+ledger+'</div>')],
+    ['held','Disputes',can('disputes.view') && held,stock.disputed_segments.length]
+  ]
+  if(!report)return views(params,payments)
   const balances=card('Balances by village and farmer',list(report.by_village,v=>fold(escape(v.name)+' · '+money(v.due_p),
     list(dues.filter(d=>d.village_id===v.village_id),d=>row(d.name,d.overdue_days+' days overdue · '+money(d.due_p),button(escape(d.number),'invoice:'+d.invoice_id)),'No outstanding balances')),'No village balances'))
   const downloads = '<div class="actions">'+
     (invoices.length ? button('All invoices CSV','csv:invoices') : '<small>CSV available after your first invoice.</small>')+
     (dues.length ? button('Balances CSV · '+report.to,'csv:dues') : '')+
     button('Download report PDF','report')+'</div>'
-  return (can('exports.download')?downloads:'')+fields(field('From (IST)','from','date',report.from)+field('Through (IST)','to','date',report.to))+stats+
-    columns(recording,'<div class="stack ledger">'+(recording?ledger:'')+balances+(can('disputes.view')?held:'')+'</div>')+ownerFinance(report,stock)
+  const dates=fields(field('From (IST)','from','date',report.from)+field('Through (IST)','to','date',report.to))
+  return views(params,[...payments,
+    ['reports','Reports',dates+stats+(can('exports.download')?downloads:'')+balances+ownerFinance(report,stock)]
+  ])
 }
 async function load(key,query,date){
   const items=async path=>(await api(path)).items
@@ -436,7 +458,7 @@ async function render(message=''){
   $('.profile').innerHTML=button('<b>'+initials+'</b><span>'+escape(user.name)+'<small>'+escape(user.role_name)+'</small></span>','account')
   const mobile='<div class="mobile-tools">'+button('Search','palette')+button('Account','account')+'</div>'
   $('header .actions').innerHTML=mobile+'<span id="access-notice" aria-live="polite"></span>'+
-    button('Refresh','refresh')+(page==='desk'?button('+ New booking','new',true):'')
+    button('Refresh','refresh')+(page==='dispatch'&&allowed.includes('desk')&&can('bookings.create')?link('desk','New booking','?view=booking'):'')
   $('nav [aria-current]')?.scrollIntoView({block:'nearest',inline:'nearest'})
   showNotices(user)
   $('#notice').textContent=message
@@ -480,6 +502,7 @@ main.oninput=event=>{
   filter(input)
 }
 function navigate(name,value){
+  if(name==='invoice')params.set('view','payments')
   if(value)params.set(name,value)
   else params.delete(name)
   location.hash=page+'?'+params
@@ -515,6 +538,7 @@ function quickSearch(){
     history.pushState(null,'',target)
     await render()
     if(entry.farmer){
+      showView(params,'booking')
       const field=main.querySelector('[data-action=book] [name=farmer_id]')
       if(!field)return
       field.value=entry.farmer
@@ -523,6 +547,7 @@ function quickSearch(){
       field.focus()
     }
     if(entry.action){
+      showView(params,entry.action.startsWith('repair:')?'repairs':'rentals')
       const form=main.querySelector('form[data-action="'+entry.action+'"]')
       if(!form)return
       form.closest('details').open=true
@@ -530,6 +555,7 @@ function quickSearch(){
     }
     if(entry.asset){
       const tool=['PUMP','SPRAYER'].includes(entry.asset.kind)
+      showView(params,tool?'rentals':'repairs')
       const field=main.querySelector(tool?'[name=serial]':'[name=asset_id]')
       if(!field)return
       if(!tool)field.closest('details').open=true
@@ -546,6 +572,8 @@ document.addEventListener('keydown',event=>{
   }
 })
 document.addEventListener('click',event=>{
+  const view=event.target.closest('button[data-view]')
+  if(view)return showView(params,view.dataset.view)
   const action=event.target.closest('button[data-action]')?.dataset.action
   if(!action)return
   const [kind,id]=action.split(':')
@@ -567,6 +595,7 @@ document.addEventListener('click',event=>{
   if(kind==='focus'||kind==='service'){
     const target=main.querySelector('form[data-action="'+(kind==='service'?'maintenance':action.slice(6))+'"]')
     if(!target)return
+    showView(params,kind==='service'?'repairs':id==='stock'?'inventory':'rentals')
     target.closest('details').open=true
     if(kind==='service')target.elements.asset_id.value=id
     target.querySelector('input,select').focus()
@@ -625,12 +654,14 @@ document.addEventListener('click',event=>{
     const booking=$('form[data-action=book]')
     if(!booking)return
     if(kind==='new' && !data.farmers.some(f=>f.fields.length)){
+      showView(params,'directory')
       const step=$('.setup .primary')
       if(!step)return
       if(step.getAttribute('aria-expanded')==='false')step.click()
       else document.getElementById(step.getAttribute('aria-controls')).querySelector('input, select').focus()
       return
     }
+    showView(params,'booking')
     if(kind==='use')booking.elements.farmer_id.value=action.split(':')[2]||''
     if(kind==='farmer') booking.elements.farmer_id.value=id
     else booking.elements.request.value=id||'new'
@@ -852,7 +883,12 @@ main.onsubmit=async event=>{
     const message=await submit(node)
     if(message&&version===current){
       window.scrollTo(0,0)
+      const action=node.dataset.action.split(':')[0]
+      const destination={book:'inbox',field:'booking',preview:'schedule',delay:'queue'}[action]
+      if(destination)showView(params,destination)
       await render(message)
+      if(action==='book'&&allowed.includes('dispatch'))
+        $('#notice').insertAdjacentHTML('beforeend',' '+link('dispatch','Open queue','?view=queue'))
     }
   }catch(error){
     const alert=document.createElement('div')
