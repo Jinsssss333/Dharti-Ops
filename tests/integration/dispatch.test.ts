@@ -238,6 +238,7 @@ test('a missed call reaches a paid-in-part invoice through the reserved assignme
     expect((await request('/invoices')).body.items[0]).toMatchObject({khata:true,paid_p:100000,due_p:200000})
     const report = await request('/reports/owner?from=' + date + '&to=' + date)
     expect(report.body).toMatchObject({
+      payroll:[{estimated_pay_p:30000}],
       billed_p: 300000,
       collected_p: 100000,
       outstanding_p: 200000,

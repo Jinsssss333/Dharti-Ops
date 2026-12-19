@@ -68,9 +68,15 @@ export function reportsRouter({ withTx, now }: FieldDependencies) {
     LEFT JOIN maintenance m ON m.asset_id=a.id LEFT JOIN usage u ON u.power_id=a.id ORDER BY a.code`,
           [start, end, days],
         )
+        // Recognize accepted meter hours in the period of sign-off, using the
+        // wage captured when work began. Excluded minutes do not count toward pay.
         const payroll = await tx.query(
-          work +
-            ` SELECT o.id AS operator_id,o.name,round(coalesce(sum(hours),0),2) AS worked_hours,
+            `WITH work AS (
+        SELECT a.operator_id,coalesce(s.wage_hour_p,o.wage_hour_p) AS wage,
+          s.meter_end-s.meter_start-s.stuck_min/60.0 AS hours
+        FROM segments s JOIN assignments a ON a.id=s.assignment_id JOIN operators o ON o.id=a.operator_id
+        WHERE s.decision='ACCEPTED' AND s.acknowledged_at >= $1 AND s.acknowledged_at < $2
+      ) SELECT o.id AS operator_id,o.name,round(coalesce(sum(hours),0),2) AS worked_hours,
       round(coalesce(sum(hours*wage),0))::float8 AS estimated_pay_p
       FROM operators o LEFT JOIN work w ON w.operator_id=o.id GROUP BY o.id ORDER BY o.id`,
           period,
