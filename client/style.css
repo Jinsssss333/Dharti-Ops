@@ -112,3 +112,7 @@ main,.stack,article,form{grid-template-columns:minmax(0,1fr)}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f6f0;padding:14px;border-radius:10px}
 canvas{touch-action:none;width:100%;border:1px dashed #536a52;border-radius:8px}
 @media print{.owner-ledger,.ledger,main details{display:none!important}}
+.radar button{background:#fff1d8;border-color:#b58b40;color:#724112}
+#print-tag{display:none}
+#tag,#print-tag{text-align:center}
+@media print{body:has(#print-tag) .workspace{display:none}#print-tag{display:block}}

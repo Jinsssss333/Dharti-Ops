@@ -145,7 +145,7 @@ function setup(villages, farmers, village, farmer) {
     village: villageForm(),
     farmer: form('farmer', field('Name','name')+field('Phone','phone','tel')+village, 'Save farmer'),
     field: form('field', farmer+village+field('Survey number or label','label')+field('Crop','crop')+
-      fields(decimal('Area','input_qty')+select('Unit','input_unit',['ACRE','BIGHA'],'ACRE')), 'Save field')
+      fields(decimal('Area','input_qty')+select('Unit','input_unit',['ACRE','BIGHA'],'ACRE'))+'<output id="converted"></output>', 'Save field')
   }
   const steps = Object.entries(labels).map(([key,label]) =>
     `<button type="button" data-action="setup:${key}" aria-expanded="false" aria-controls="setup-${key}"
@@ -235,20 +235,35 @@ function jobs({board,jobs}){
 }
 
 
+const types=['TRACTOR','COMBINE','DRILL','ROTAVATOR','REAPER','PUMP','SPRAYER']
+function inventory(stock){
+  const count=(label,name,value=0)=>field(label,name,'number',value,'required min="0"')
+  const parts=card('Spare parts',list(stock.parts,p=>fold(escape(p.name+' · '+p.code+' · '+p.on_hand+' on hand'),
+    form('stock:'+p.id,fields(count('On hand','on_hand',p.on_hand)+count('Restock at','reorder_at',p.reorder_at)),'Update stock')),'No spare parts registered')+
+    fold('Register part',form('part',field('Code','code')+field('Name','name')+select('Fits','asset_kind',types)+
+      fields(count('On hand','on_hand')+count('Restock at','reorder_at')),'Save part')),badge(stock.low_stock.length+' low',stock.low_stock.length>0))
+  const tags=card('Tool tags',list(stock.tools,t=>row(t.code,t.available?'Available':t.rental_id?'On loan':t.condition,button('Print QR','tag:'+t.id)),'Register a pump or sprayer to print its serial.'))
+  return parts+tags
+}
 function store({stock,farmers}){
   const checkout=card('Tool Serial Search & Checkout',form('checkout',
     field('Tool serial','serial','search')+'<div id="serial"></div>'+
     select('Borrower','farmer_id',farmerOptions(farmers))+field('Condition at issue','out_condition')+
     fields(field('Deposit (₹)','deposit','number',1000,'readonly')+field('Due back (IST)','due_at','datetime-local')),
     'Checkout & hold deposit')+
-    ownerOnly(fold('Register equipment',form('asset',field('Serial / code','code')+select('Type','kind',['TRACTOR','COMBINE','DRILL','ROTAVATOR','PUMP','SPRAYER'])+
-      select('Home zone','home_zone',zones)+decimal('Meter','meter','0'),'Register asset'))))
+    ownerOnly(fold('Register equipment',form('asset',field('Serial / code','code')+select('Type','kind',types)+
+      select('Home zone','home_zone',zones)+decimal('Meter','meter','0')+field('Next service meter (optional)','next_service','number','','min="0" step="any"'),'Register asset'))))
   const repairs=card('Mechanic Bay',list(stock.open_repairs,r=>fold(escape(r.code+' · '+r.issue),
     form('repair:'+r.id,cash('Repair cost (₹)','cost')+field('Next service meter (optional)','next_service','number','','min="0" step="any"'),'Resolve repair')),'No units in repair')+
-    fold('Schedule repair',form('maintenance',select('Equipment','asset_id',stock.assets.map(a=>[a.id,a.code]))+field('Issue','issue'),'Open repair')),badge(stock.open_repairs.length+' active'))
+    fold('Schedule repair',form('maintenance',select('Equipment','asset_id',stock.assets.map(a=>[a.id,a.code]))+field('Issue','issue')+select('Required part (optional)','part_id',stock.parts.map(p=>[p.id,p.code+' · '+p.name])).replace('required',''),'Open repair')),badge(stock.open_repairs.length+' active'))
   const returns=card('Overdue Returns & Inspection',list(stock.rentals,r=>fold(escape(r.code+' · '+r.name+' · '+(r.overdue?r.days_overdue+' days overdue':'Due '+time(r.due_at))),
     form('return:'+r.id,field('Return condition','in_condition')+check('Damaged','damaged')+cash('Damage deduction (₹)','damage',0),'Complete return')),'No tools on loan'))
-  return columns(checkout,repairs+returns)
+  const alerts=[
+    ...stock.service_due.map(a=>button(escape(a.code)+' · service due by '+Number(a.overdue_hours)+' h','service:'+a.id)),
+    ...stock.low_stock.map(p=>button(escape(p.name)+' · '+p.on_hand+' left','focus:stock:'+p.id)),
+    ...stock.rentals.filter(r=>r.overdue).map(r=>button(escape(r.code)+' · '+r.days_overdue+' days late','focus:return:'+r.id))
+  ]
+  return (alerts.length?'<div class="actions radar">'+alerts.join('')+'</div>':'')+columns(checkout+inventory(stock),repairs+returns)
 }
 function ownerFinance(report,stock){
   const code=id=>stock.assets.find(a=>a.id===id)?.code||'#'+id
@@ -363,6 +378,13 @@ function filter(input){
 main.oninput=event=>{
   const input=event.target
   if (['name','pin','district'].includes(input.name)) input.form?.querySelector('.preview')?.replaceChildren()
+  if(input.form?.dataset.action==='field'){
+    const values=input.form.elements
+    const factor=data.villages.find(v=>v.id===Number(values.village_id.value))?.factor
+    $('#converted').textContent=values.input_unit.value!=='BIGHA'?'':factor?
+      Number((Number(values.input_qty.value)*Number(factor)).toFixed(4))+' acres · '+Number(factor)+' acres per bigha':
+      'No conversion factor for this village. Enter acres.'
+  }
   filter(input)
 }
 function navigate(name,value){
@@ -394,6 +416,25 @@ document.addEventListener('click',event=>{
   const action=event.target.closest('button[data-action]')?.dataset.action
   if(!action)return
   const [kind,id]=action.split(':')
+  if(kind==='focus'||kind==='service'){
+    const target=main.querySelector('form[data-action="'+(kind==='service'?'maintenance':action.slice(6))+'"]')
+    target.closest('details').open=true
+    if(kind==='service')target.elements.asset_id.value=id
+    target.querySelector('input,select').focus()
+  }
+  if(kind==='tag'){
+    api('tools/'+id+'/qr').then(async tag=>{
+      if(await review('Tool label','<div id="tag"><img alt="Tool QR code" src="'+escape(tag.qr)+'"><h2>'+escape(tag.code)+'</h2></div>','Print')){
+        const tagPrint=document.createElement('div')
+        tagPrint.id='print-tag'
+        tagPrint.innerHTML='<img alt="Tool QR code" src="'+escape(tag.qr)+'"><h2>'+escape(tag.code)+'</h2>'
+        document.body.append(tagPrint)
+        await tagPrint.querySelector('img').decode()
+        window.print()
+        tagPrint.remove()
+      }
+    }).catch(error=>$('#notice').textContent=error.message)
+  }
   if(kind==='account')accountDialog()
   if(kind==='refresh')render()
   if(kind==='setup'){
@@ -515,6 +556,7 @@ async function submit(formNode){
       await api('operators',{name:values.name,code:values.code,home_zone:values.home_zone,wage_hour_p:paise(values.wage)})
       return 'Operator registered.'
     case 'asset':
+      if(!values.next_service)delete values.next_service
       await api('assets',values)
       return 'Equipment registered.'
     case 'preview':
@@ -573,8 +615,15 @@ async function submit(formNode){
       const result=await api('rentals/'+id+'/return',{in_condition:values.in_condition,damaged:Boolean(values.damaged),damage_p:paise(values.damage)})
       return 'Deposit refund '+money(result.refund_p)+' · Late fee '+money(result.late_fee_p)+' · Total hire '+money(result.total_p)
     }
+    case 'stock':
+    case 'part':{
+      const input={...values,on_hand:Number(values.on_hand),reorder_at:Number(values.reorder_at)}
+      if(id)input.expected_on_hand=data.stock.parts.find(p=>p.id===Number(id)).on_hand
+      await api(id?'parts/'+id:'parts',input,id?'PATCH':'POST')
+      return 'Stock saved.'
+    }
     case 'maintenance':
-      await api('repairs',{asset_id:Number(values.asset_id),issue:values.issue})
+      await api('repairs',{asset_id:Number(values.asset_id),issue:values.issue,part_id:Number(values.part_id)||undefined})
       return 'Repair opened.'
     case 'repair':
       await api('repairs/'+id+'/resolve',{cost_p:paise(values.cost),next_service:values.next_service||undefined})

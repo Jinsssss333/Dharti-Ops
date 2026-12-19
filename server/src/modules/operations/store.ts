@@ -1,3 +1,4 @@
+import QRCode from 'qrcode'
 import { Router } from 'express'
 import { z } from 'zod'
 import { timestamp, text, zone as home_zone } from '../../lib/validate.js'
@@ -37,6 +38,12 @@ const day = 86400000
 
 export function storeRouter({ withTx, now, lockCalendar }: FieldDependencies) {
   const router = Router()
+  router.get('/tools/:id/qr',async (req,res) => {
+    const tool = await withTx(async tx=>required((await tx.query(
+      "SELECT code FROM assets WHERE id=$1 AND kind IN ('PUMP','SPRAYER')",[pathId.parse(req.params.id)]
+    )).rows[0],'Tool'))
+    res.json({code:tool.code,qr:await QRCode.toDataURL(tool.code,{width:240})})
+  })
   router.post('/assets', async (req, res) => {
     const input = z
       .strictObject({
