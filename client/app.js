@@ -451,6 +451,42 @@ async function refreshAccess(){
 }
 setInterval(()=>{if(!document.hidden)refreshAccess().catch(()=>{})},30000)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshAccess().catch(()=>{})})
+// Only replace an idle dispatch board. Recheck after the request in case
+// the dispatcher started editing or navigated away while it was in flight.
+let syncing=false
+function dispatchIdle(){
+  return page==='dispatch' && !document.hidden && main.querySelector('[name=day]') &&
+    !document.querySelector('dialog[open]') &&
+    !main.querySelector('details[open],form[data-dirty],form:focus-within,form button:disabled,input:focus')
+}
+async function syncDispatch(){
+  if(syncing || !dispatchIdle())return
+  syncing=true
+  const current=version
+  try{
+    const latest=await load(page,params,day)
+    if(current!==version || !dispatchIdle())return
+    $('#sync-warning')?.remove()
+    if(JSON.stringify(latest)===JSON.stringify(data))return
+    const focus=document.activeElement.dataset.view
+    const selected=main.querySelector('[data-view][aria-pressed=true]')?.dataset.view
+    if(selected)params.set('view',selected)
+    main.innerHTML=dispatch(latest)
+    data=latest
+    if(focus)main.querySelector('[data-view="'+focus+'"]')?.focus({preventScroll:true})
+  }catch{
+    if(current===version && !$('#sync-warning'))
+      main.insertAdjacentHTML('afterbegin','<p id="sync-warning" role="status">Schedule updates paused. Retrying automatically.</p>')
+  }finally{
+    syncing=false
+  }
+}
+main.addEventListener('input',event=>{
+  if(page==='dispatch' && event.target.form)event.target.form.dataset.dirty='true'
+})
+setInterval(syncDispatch,15000)
+document.addEventListener('visibilitychange',syncDispatch)
+
 async function render(message=''){
   const current=++version
   const [key,search]=location.hash.slice(1).split('?')
