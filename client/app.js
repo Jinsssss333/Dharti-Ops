@@ -251,27 +251,36 @@ function dispatch({board,recovery}){
   if(mechanic) return dayPicker()+card('Equipment & repair locks',
     list(board.assets,a=>row(a.code,a.kind+' · '+a.home_zone,badge(a.condition,a.condition!=='READY')),'No equipment registered')+
     board.unavailable_reasons.map(r=>row(r.code,r.reason)).join(''))
-  const roster = card('Machine & Crew Roster',Object.entries(board.free_counts).map(([kind,count])=>row(kind,'',badge(count+' free'))).join('')+
+  const counts=Object.entries(board.free_counts).map(([kind,count])=>
+    '<div><strong>'+Number(count)+'</strong><small>'+escape(kind[0].toUpperCase()+kind.slice(1).toLowerCase())+'</small></div>').join('')
+  const roster = card('Available resources','<div class="capacity">'+counts+'</div>'+
     fold('View equipment and operators',
       list(board.assets,a=>row(a.code,a.kind+' · '+a.home_zone,badge(a.condition,a.condition!=='READY')),'Register equipment in Store.')+
       list(board.operators,o=>row(o.name,o.code+' · '+o.home_zone,badge(o.available?'Available':'Absent',!o.available)),'Register an operator below.'))+
     board.unavailable_reasons.map(r=>row(r.code,r.reason)).join('')+
     (fold('Register operator',form('operator',field('Name','name')+field('Code','code')+select('Home zone','home_zone',zones)+cash('Hourly wage (₹)','wage'),'Save operator'))))
-  const queue = card('Waiting for dispatch',list(board.queue,b=>fold(escape(b.ticket+' · '+b.farmer+' · '+b.service),
+  const queue = card('Waiting for dispatch',list(board.queue,b=>fold(escape(b.ticket+' · '+b.farmer+' · '+b.service)+
+    '<small>'+escape(b.zone+' · '+time(b.window_start_at))+'</small>',
     row(b.label+' · '+Number(b.agreed_acres)+' ac',time(b.window_start_at)+' – '+time(b.window_end_at),badge(b.status,true))+
     form('preview:'+b.id,fields(field('Earliest (IST)','earliest_at','datetime-local',day+'T06:00')+
       field('Minutes','minutes','number',60,'required min="1" max="720"'))+ownerOnly(field('Queue override reason (only to skip priority)','override_reason','text','','minlength="10"')),'Auto-match crew')+
     (b.status==='QUEUED'?fold('Cancel ticket',form('cancel:'+b.id,field('Cancellation reason','reason','text','','required minlength="10"'),'Review cancellation')):'')),
-    'No queued tickets') ,badge(board.queue.length+' queued'))
+    'No queued tickets'))
   const reserved=board.reservations.filter(s=>s.state==='RESERVED')
   const bulk=[...new Map(reserved.map(s=>[s.village_id,s.village]))].map(([id,name])=>
     form('rain:'+id,'','Shift '+escape(name)+' by one day')).join('')
-  const slots = card('Confirmed Assignments',bulk+list(board.reservations,s=>row(s.ticket+' · '+s.village,time(s.start_at)+' – '+time(s.end_at),
-    (can('jobs.all')?link('jobs','View jobs','?day='+day+'&operator='+s.operator_id):''))+
-    (s.state==='RESERVED'?fold('Delay '+escape(s.ticket),form('delay:'+s.id,windows(),'Preview delay')):''),'No reservations for this day'))
-  const locks=card('Mechanic Locks',list(recovery.repairs,r=>row(r.code,r.issue,badge(r.state,true)),'No units in repair'))
+  const assets=new Map(board.assets.map(a=>[a.id,a.code]))
+  const operators=new Map(board.operators.map(o=>[o.id,o.name]))
+  const slots=card('Crew schedule',list(board.reservations,s=>{
+    const crew=[assets.get(s.power_id),assets.get(s.implement_id),operators.get(s.operator_id)].filter(Boolean)
+    const details=row(s.ticket+' · '+s.village,time(s.start_at)+' – '+time(s.end_at),badge(s.state))
+    const actions=can('jobs.all')?link('jobs','View jobs','?day='+day+'&operator='+s.operator_id):''
+    const delay=s.state==='RESERVED'?fold('Delay '+escape(s.ticket),form('delay:'+s.id,windows(),'Preview delay')):''
+    return '<div class="slot">'+details+row(crew.join(' · '),s.service,actions)+delay+'</div>'
+  },'No reservations for this day')+fold('Shift a village by one day',bulk))
+  const locks=card('Open repairs',list(recovery.repairs,r=>row(r.code,r.issue,badge(r.state,true)),'No units in repair'))
   const paused=card('Paused work',list(recovery.paused,b=>row(b.ticket,Number(b.remaining_acres)+' acres remaining'),'No paused jobs'))
-  return dayPicker()+views(params,[
+  return '<div class="shift-picker">'+dayPicker()+'</div>'+views(params,[
     ['queue','Queue',queue,board.queue.length],
     ['schedule','Schedule',slots,board.reservations.length],
     ['recovery','Recovery',columns(paused,locks),recovery.paused.length],
@@ -470,6 +479,16 @@ async function render(message=''){
     if(page==='access')refreshAccess().catch(()=>{})
     main.innerHTML={desk,dispatch,jobs,store,billing,access}[page](data)
     main.querySelectorAll('canvas').forEach(signaturePad)
+    if(page==='dispatch' && params.has('ticket')){
+      const ticket=Number(params.get('ticket'))
+      if(Number.isSafeInteger(ticket)){
+        const details=main.querySelector('form[data-action="preview:'+ticket+'"]')?.closest('details')
+        if(details && !details.closest('[hidden]')){
+          details.open=true
+          details.querySelector('summary').focus()
+        }
+      }
+    }
     if(page==='desk'&&$('form[data-action=book]')){
       plots()
       agreement()
@@ -751,6 +770,7 @@ async function submit(formNode){
         farmer_id:farmer.id,field_id:Number(values.field_id),service:values.service,
         window_start_at:stamp(values.start),window_end_at:stamp(values.end)
       }]})
+      formNode.dataset.queue='?view=queue&ticket='+result.items[0].id+'&day='+values.start.slice(0,10)
       selectedRequest=''
       return result.items[0].ticket+' queued. Assign a slot on Dispatch.'
     }
@@ -789,7 +809,7 @@ async function submit(formNode){
       const body={...input,preview_token:preview.preview_token}
       if(!delay)body.proposals=preview.proposals
       await api(delay?path:'dispatch/confirm',body)
-      return delay?'Reservation released. Ticket requeued.':'Slot confirmed. View the assignment in Jobs.'
+      return delay?'Reservation released. Ticket requeued.':'Slot confirmed. The crew schedule is updated.'
     }
     case 'start':
       await api('assignments/'+id+'/start',values)
@@ -885,10 +905,14 @@ main.onsubmit=async event=>{
       window.scrollTo(0,0)
       const action=node.dataset.action.split(':')[0]
       const destination={book:'inbox',field:'booking',preview:'schedule',delay:'queue'}[action]
-      if(destination)showView(params,destination)
+      if(destination){
+        params.delete('ticket')
+        if(action==='preview')params.set('day',node.elements.earliest_at.value.slice(0,10))
+        showView(params,destination)
+      }
       await render(message)
       if(action==='book'&&allowed.includes('dispatch'))
-        $('#notice').insertAdjacentHTML('beforeend',' '+link('dispatch','Open queue','?view=queue'))
+        $('#notice').insertAdjacentHTML('beforeend',' '+link('dispatch','Assign crew',node.dataset.queue))
     }
   }catch(error){
     const alert=document.createElement('div')

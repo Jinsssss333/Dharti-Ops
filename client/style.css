@@ -210,3 +210,18 @@ main>label:has(input[name=day]){max-width:210px}
   .view-picker [aria-pressed=true]{background:#dcefe6;box-shadow:none}
 }
 @media print{.view-picker{display:none}}
+.capacity{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:10px}
+.capacity>div{padding:14px;background:var(--sand);border-radius:10px}
+.capacity strong{font-size:24px;color:var(--green)}
+.slot{display:grid;gap:6px;border-bottom:1px solid var(--line);padding-bottom:14px}
+.slot .row{border:0;padding:0}
+.slot .row+.row strong{font-size:14px;font-weight:500}
+.slot details{border:none;padding:0}
+#panel-queue summary small{display:inline-block;margin:0 0 0 12px;font-weight:400}
+.shift-picker{max-width:210px}
+@media screen and (min-width:1180px){
+  main:has(.shift-picker){grid-template-columns:1fr auto;align-items:end}
+  .shift-picker{grid-area:1/2}
+  .shift-picker+.view-picker{grid-area:1/1}
+  .shift-picker~.task-panel{grid-column:1/-1}
+}
