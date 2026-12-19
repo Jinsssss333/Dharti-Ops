@@ -1,6 +1,6 @@
 # Developer 2 · Dispatch checklist
 
-Includes dispatch fixes through 7f2c58c based on `dev` at `5f3fd70`. The [backend kickoff](BACKEND-KICKOFF.md) defines current scope. The [database rules](02-database.md), [workflows](03-workflows.md) and [API contracts](04-contracts.md) define scheduling behavior. React, demo seeds and the generated Rain Rush queue are deferred or retired.
+Includes dispatch fixes through 7f2c58c based on `dev` at `cf46273`. The [backend kickoff](BACKEND-KICKOFF.md) defines current scope. The [database rules](02-database.md), [workflows](03-workflows.md) and [API contracts](04-contracts.md) define scheduling behavior. React, demo seeds and the generated Rain Rush queue are deferred or retired.
 
 ## Implemented
 
@@ -20,10 +20,10 @@ Includes dispatch fixes through 7f2c58c based on `dev` at `5f3fd70`. The [backen
 - [x] Exclude resources that cannot reach any zone and work for one minute before closing or travelling to the next commitment.
 - [x] Verify overnight travel, directional travel to following reservations, exact arrival boundaries and override actor and reason persistence.
 - [x] Confirm five distinct tractor, drill and operator crews for 20 eligible intake tickets. Fifteen tickets remain queued.
-- [x] All 32 tests passed with isolated PostgreSQL databases. See the [boundary tests](../tests/integration/dispatch-boundaries.test.ts).
+- [x] All 37 tests passed with isolated PostgreSQL databases. See the [boundary tests](../tests/integration/dispatch-boundaries.test.ts).
 
 ## Joint checks and live handoff
 
-- [x] Tested a temporary combination with Developer 3's operations branch at 32cf440. All 37 tests passed, including the split harvest, one linked offer, damaged tool settlement and a temporary rollback check. Forcing the second delay notice to fail rolled back both releases, all notices, the repair, segment and meter changes. Retrying after removing the fault succeeded.
-- [ ] Developer 3 to integrate the operations branch into dev. Repeat the joint checks after integration.
+- [x] Tested a temporary combination with Developer 3's operations branch at 32cf440. All 37 tests passed, including the split harvest, one linked offer, damaged tool settlement and a rollback check. Forcing the second delay notice to fail rolled back both releases, all notices, the repair, segment and meter changes. Retrying after removing the fault succeeded.
+- [x] Operations merged into dev at cf46273. The integrated build and all 37 tests passed with the rollback check included permanently.
 - [ ] Shared environment sign-off requires configured team database access and an authorized booking. Confirm the fleet and travel data with Developer 1, reserve the agreed window and give Developer 3 the assignment ID. No live records were changed. See the [dispatch guide](../server/src/modules/dispatch/README.md).

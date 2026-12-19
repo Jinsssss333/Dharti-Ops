@@ -228,3 +228,46 @@ test('twenty intake tickets yield five distinct drill crews and fifteen waiting 
   ).toBe(5)
   expect((await api('/dispatch?day=' + day)).queue).toHaveLength(15)
 })
+
+test('failure on the second breakdown notice rolls back the whole crew change', async () => {
+  const first = await reserve(1)
+  await reserve(2)
+  await reserve(3)
+  vi.setSystemTime(new Date(at('06:15')))
+  const job = await api('/assignments/' + first + '/start', { meter_start: '0' }, 201)
+  await pool.query(
+    "ALTER TABLE outbox ADD CONSTRAINT force_failure CHECK (kind <> 'DELAYED' OR booking_id <> 3); INSERT INTO media(storage_key,mime,bytes) VALUES ('test','image/png',100)",
+  )
+  const path = '/segments/' + job.segment_id + '/breakdown'
+  const report = {
+    meter_end: '1',
+    acres: '2',
+    photo_id: 1,
+    decision: 'ACCEPTED',
+    note: 'Confirmed',
+    issue: 'Belt',
+  }
+  try {
+    await api(path, { ...report, stuck_min: 0 }, 500)
+  } finally {
+    await pool.query('ALTER TABLE outbox DROP CONSTRAINT force_failure')
+  }
+  expect((await pool.query('SELECT state FROM assignments ORDER BY id')).rows.map((r) => r.state)).toEqual([
+    'ACTIVE',
+    'RESERVED',
+    'RESERVED',
+  ])
+  expect((await pool.query('SELECT status FROM bookings ORDER BY id')).rows.map((r) => r.status)).toEqual([
+    'ACTIVE',
+    'CONFIRMED',
+    'CONFIRMED',
+  ])
+  expect((await pool.query('SELECT * FROM repairs')).rowCount).toBe(0)
+  expect((await pool.query("SELECT * FROM outbox WHERE kind='DELAYED'")).rowCount).toBe(0)
+  expect((await pool.query('SELECT * FROM assets WHERE id=1')).rows[0]).toMatchObject({
+    condition: 'READY',
+    meter: '0.0000',
+  })
+  expect((await pool.query('SELECT * FROM segments')).rows[0].ended_at).toBeNull()
+  expect((await api(path, { ...report, stuck_min: 0 })).affected_count).toBe(2)
+})
