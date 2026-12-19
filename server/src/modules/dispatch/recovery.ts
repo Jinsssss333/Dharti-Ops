@@ -42,18 +42,28 @@ export async function rain(tx: Tx, input: Rain) {
     selected.rows.map((s) => s.booking_id),
     selected.rows,
   )
-  const { rows } = await tx.query<Slot>(
+  const { rows } = await tx.query<Slot & { status: string; started: boolean }>(
     `
-    SELECT a.*,b.status,b.window_start_at,b.window_end_at,b.ticket FROM assignments a
+    SELECT a.*,b.status,b.window_start_at,b.window_end_at,b.ticket,
+      EXISTS (SELECT 1 FROM segments WHERE assignment_id=a.id) AS started
+    FROM assignments a
     JOIN bookings b ON b.id=a.booking_id WHERE a.id=ANY($1::int[]) ORDER BY a.id FOR UPDATE OF a`,
     values,
   )
   const clock = now()
   if (
     rows.length !== input.assignment_ids.length ||
-    rows.some((s) => s.state !== 'RESERVED' || s.start_at <= clock)
+    rows.some((s) => s.state !== 'RESERVED' || s.status !== 'CONFIRMED' || s.started)
   )
-    conflict('Only future reserved assignments can be delayed.')
+    conflict('Only unstarted reservations can be delayed.')
+  // Keep bulk rain moves future-only. An individual missed or blocked start
+  // can be recovered without cancelling its booking or losing prior work.
+  if (rows.some((s) => s.start_at <= clock)) {
+    if (rows.length !== 1) conflict('Review each elapsed reservation separately.')
+    const slot = rows[0]
+    if (slot.end_at > clock && !(await crewBusy(tx, slot, clock)))
+      conflict('The reservation is still available to start.')
+  }
   if (Date.parse(input.window_end_at) <= +clock)
     throw new ApiError(422, 'INVALID_WINDOW', 'The new window has expired.')
   const preview_token = token([rows, input.window_start_at, input.window_end_at])
@@ -68,6 +78,21 @@ export async function rain(tx: Tx, input: Rain) {
   const items = []
   for (const slot of rows) items.push(await release(tx, slot, undefined, input))
   return { items }
+}
+
+// Mirror Start under the same calendar gate, including actual travel after work.
+async function crewBusy(tx: Tx, slot: Slot, clock: Date) {
+  const result = await tx.query(
+    `SELECT 1 FROM assignments a
+     LEFT JOIN segments s ON s.assignment_id=a.id
+     LEFT JOIN travel t ON t.from_zone=a.zone AND t.to_zone=$4
+     WHERE (a.power_id=$1 OR a.implement_id=$2 OR a.operator_id=$3)
+       AND (a.state='ACTIVE' OR (a.state IN ('FINISHED','INTERRUPTED')
+         AND s.ended_at + make_interval(mins => coalesce(t.minutes,45)) > $5))
+     LIMIT 1`,
+    [slot.power_id, slot.implement_id, slot.operator_id, slot.zone, clock],
+  )
+  return Boolean(result.rowCount)
 }
 
 export async function cancel(tx: Tx, id: number, reason: string) {
