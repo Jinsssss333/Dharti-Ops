@@ -6,7 +6,7 @@ import multer from 'multer'
 import { z } from 'zod'
 import type { FieldDependencies } from '../field-api.js'
 import { amount, ApiError, decimal, entryKey, note, pathId, required } from '../validation.js'
-import { acceptDispute, finishInput, finishJob, startJob } from './service.js'
+import { requireAssigned, acceptDispute, finishInput, finishJob, startJob } from './service.js'
 
 const upload = multer({ limits: { files: 1, fileSize: 5 * 1024 * 1024, fields: 0 } })
 const dieselInput = z.strictObject({
@@ -22,7 +22,9 @@ export function operationsRouter(deps: FieldDependencies) {
   router.get('/jobs', async (req, res) => {
     const { operator_id, day } = z
       .strictObject({ operator_id: pathId, day: z.iso.date() })
-      .parse(req.query)
+      .parse({ ...req.query, operator_id: req.query.operator_id ?? String(req.user.operator_id) })
+    if (req.user.operator_id && operator_id !== req.user.operator_id)
+      throw new ApiError(403,'OWN_JOBS','Choose your own jobs.')
     const items = await withTx(
       async (tx) =>
         (
@@ -42,6 +44,7 @@ export function operationsRouter(deps: FieldDependencies) {
           )
         ).rows,
     )
+    if (req.user.operator_id) for (const item of items) delete item.rate_p
     res.json({ items })
   })
 
@@ -70,8 +73,8 @@ export function operationsRouter(deps: FieldDependencies) {
           (
             await tx.query(
               `
-        INSERT INTO media(storage_key,mime,bytes) VALUES ($1,$2,$3) RETURNING id AS photo_id`,
-              [key, mime, bytes.length],
+        INSERT INTO media(storage_key,mime,bytes,uploaded_by) VALUES ($1,$2,$3,$4) RETURNING id AS photo_id`,
+              [key, mime, bytes.length,req.user.id],
             )
           ).rows[0],
       )
@@ -86,7 +89,7 @@ export function operationsRouter(deps: FieldDependencies) {
     const photoId = pathId.parse(req.params.id)
     const photo = await withTx(async (tx) =>
       required(
-        (await tx.query('SELECT storage_key,mime FROM media WHERE id=$1', [photoId])).rows[0],
+        (await tx.query('SELECT storage_key,mime FROM media WHERE id=$1 AND ($2::int IS NULL OR uploaded_by=$2)', [photoId,req.user.operator_id ? req.user.id : null])).rows[0],
         'Photo',
       ),
     )
@@ -101,13 +104,14 @@ export function operationsRouter(deps: FieldDependencies) {
       const segment = required(
         (
           await tx.query(
-            `SELECT s.decision,a.power_id FROM segments s
+            `SELECT s.decision,a.power_id,a.operator_id FROM segments s
         JOIN assignments a ON a.id=s.assignment_id WHERE s.id=$1 FOR UPDATE OF s`,
             [segmentId],
           )
         ).rows[0],
         'Segment',
       )
+      requireAssigned(segment.operator_id)
       const previous = (await tx.query('SELECT * FROM diesel WHERE entry_key=$1', [input.entry_key]))
         .rows[0]
       if (previous) {

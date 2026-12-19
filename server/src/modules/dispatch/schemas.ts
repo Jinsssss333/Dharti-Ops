@@ -13,7 +13,7 @@ export const preview = z
     minutes: z.int().positive().max(720),
     earliest_at: timestamp,
     override_actor: reason.optional(),
-    override_reason: reason.optional(),
+    override_reason: reason.min(10).optional(),
   })
   .refine(
     (v) => Boolean(v.override_actor) === Boolean(v.override_reason),

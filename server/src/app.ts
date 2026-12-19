@@ -1,3 +1,5 @@
+import cookieParser from 'cookie-parser'
+import { accounts, authorize, publicAuth, requireAuth } from './auth.js'
 import express, { Router } from 'express'
 import { now } from './lib/clock.js'
 import { pool, withTx } from './lib/db.js'
@@ -18,7 +20,7 @@ export function createApp() {
     try {
       // A fresh database can answer SELECT 1 before API routes can read it.
       const result = await pool.query<{ ready: boolean }>(`
-        SELECT to_regclass('villages') IS NOT NULL AND to_regclass('farmers') IS NOT NULL
+        SELECT to_regclass('users') IS NOT NULL AND to_regclass('villages') IS NOT NULL AND to_regclass('farmers') IS NOT NULL
            AND to_regclass('fields') IS NOT NULL AND to_regclass('requests') IS NOT NULL
            AND to_regclass('bookings') IS NOT NULL AND to_regclass('outbox') IS NOT NULL
            AND to_regclass('assignments') IS NOT NULL AND to_regclass('segments') IS NOT NULL
@@ -37,10 +39,12 @@ export function createApp() {
     res.status(ready ? 200 : 503).json({ ok: ready, db: true, now: now().toISOString(), mode: 'live' })
   })
 
+  api.use(cookieParser(), publicAuth, requireAuth, authorize, accounts)
   api.use(intakeRouter)
   api.use(dispatchRouter)
   api.use(fieldApi({ withTx, now, lockCalendar, lockCrew, uploadDir: process.env.UPLOAD_DIR || 'uploads' }))
   app.use('/api', api)
+  app.get('/login', (_req,res) => res.sendFile('login.html',{root:'client'}))
   app.use(express.static('client'))
   app.use((_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Route not found.')))
   app.use(handleError)

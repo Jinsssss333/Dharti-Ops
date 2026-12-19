@@ -1,3 +1,5 @@
+import { ownerSession } from '../session.js'
+let authenticated: Awaited<ReturnType<typeof ownerSession>>
 import { once } from 'node:events'
 import type { Server } from 'node:http'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
@@ -27,7 +29,7 @@ afterEach(() => {
 })
 
 async function api(path: string, body?: unknown, status = 200) {
-  const response = await fetch(
+  const response = await authenticated(
     base + path,
     body === undefined
       ? undefined
@@ -59,6 +61,7 @@ beforeEach(async () => {
   `)
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(at('05:00')))
+  authenticated = await ownerSession(base)
 })
 
 async function preview(booking_ids: number[], options: object = {}) {

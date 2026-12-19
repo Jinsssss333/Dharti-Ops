@@ -1,3 +1,5 @@
+import { ownerSession } from '../session.js'
+let authenticated: Awaited<ReturnType<typeof ownerSession>>
 import { once } from 'node:events'
 import type { Server } from 'node:http'
 import { afterAll, beforeAll, expect, test } from 'vitest'
@@ -15,6 +17,7 @@ beforeAll(async () => {
   const address = server.address()
   if (!address || typeof address === 'string') throw new Error('Expected a TCP address.')
   baseUrl = `http://127.0.0.1:${address.port}/api`
+  authenticated = await ownerSession(baseUrl)
 })
 
 afterAll(async () => {
@@ -22,7 +25,7 @@ afterAll(async () => {
 })
 
 async function request(path: string, body?: unknown, method = 'POST') {
-  const response = await fetch(baseUrl + path, body === undefined ? undefined : {
+  const response = await authenticated(baseUrl + path, body === undefined ? undefined : {
     method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   })
   return { status: response.status, body: await response.json() }
@@ -93,12 +96,12 @@ test('malformed URLs and invalid text return client errors', async () => {
 })
 
 test('malformed JSON and unsupported character sets keep the API error format', async () => {
-  const malformed = await fetch(baseUrl + '/requests', {
+  const malformed = await authenticated(baseUrl + '/requests', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{',
   })
   expect(malformed.status).toBe(400)
   expect(await malformed.json()).toMatchObject({ code: 'INVALID_BODY', fields: {} })
-  const unsupported = await fetch(baseUrl + '/requests', {
+  const unsupported = await authenticated(baseUrl + '/requests', {
     method: 'POST', headers: { 'Content-Type': 'application/json; charset=us-ascii' }, body: '{}',
   })
   expect(unsupported.status).toBe(415)

@@ -1,8 +1,21 @@
+import { actor } from '../../lib/db.js'
 import type { PoolClient } from 'pg'
 import { z } from 'zod'
 import type { FieldDependencies } from '../field-api.js'
 import { ApiError, decimal, id, note, required } from '../validation.js'
 import { issueBooking } from '../finance/service.js'
+
+export function requireAssigned(operatorId: number) {
+  const current = actor.getStore()?.operator_id
+  if (current && current !== operatorId) throw new ApiError(403,'OWN_JOBS','This assignment belongs to another operator.')
+}
+
+export async function checkPhoto(tx: PoolClient, photo: number) {
+  const user = actor.getStore()
+  const match = await tx.query('SELECT id FROM media WHERE id=$1 AND ($2::int IS NULL OR uploaded_by=$2)',
+    [photo,user?.operator_id ? user.id : null])
+  required(match.rows[0], 'Photo')
+}
 
 export const finishInput = z.strictObject({
   meter_end: decimal,
@@ -30,6 +43,7 @@ async function lockJob(
           [target.segmentId],
         )
   const assignment = required(lookup.rows[0], 'Assignment')
+  requireAssigned(assignment.operator_id)
   const assets: number[] = [assignment.power_id]
   if (assignment.implement_id != null) assets.push(assignment.implement_id)
   assets.sort((a, b) => a - b)
@@ -184,8 +198,7 @@ export async function finishJob(
   ) {
     throw new ApiError(422, 'INVALID_WORK', 'Check the meter, excluded minutes and billable quantity.')
   }
-  const photo = await tx.query('SELECT id FROM media WHERE id=$1', [input.photo_id])
-  required(photo.rows[0], 'Photo')
+  await checkPhoto(tx,input.photo_id)
   const now = deps.now()
   await tx.query(
     `UPDATE segments SET ended_at=$2, meter_end=$3, stuck_min=$4, acres=$5,

@@ -4,7 +4,7 @@ import type { FieldDependencies } from '../field-api.js'
 import { ApiError, id, note, pathId, required } from '../validation.js'
 import { lockWave } from '../dispatch/repo.js'
 import { interruptCrew } from '../dispatch/service.js'
-import { finishInput } from './service.js'
+import { requireAssigned, checkPhoto, finishInput } from './service.js'
 
 const report = finishInput.extend({ issue: note, part_id: id.optional(), photo_id: id.optional() })
 
@@ -27,6 +27,7 @@ export function breakdownRouter({ withTx, now, lockCalendar }: FieldDependencies
         ).rows[0],
         'Segment',
       )
+      requireAssigned(current.operator_id)
       if (current.breakdown_input) {
         if (!isDeepStrictEqual(input, current.breakdown_input))
           throw new ApiError(409, 'REPORT_CHANGED', 'The fault was already recorded.')
@@ -46,8 +47,7 @@ export function breakdownRouter({ withTx, now, lockCalendar }: FieldDependencies
         Number(input.acres) > 0 || (current.unit === 'HOUR' && Number(current.billable_minutes) > 0)
       if (productive && !input.photo_id)
         throw new ApiError(422, 'PHOTO_REQUIRED', 'Attach evidence of completed work.')
-      if (input.photo_id)
-        required((await tx.query('SELECT id FROM media WHERE id=$1', [input.photo_id])).rows[0], 'Photo')
+      if (input.photo_id) await checkPhoto(tx,input.photo_id)
 
       const affected = (
         await tx.query(`SELECT * FROM assignments WHERE power_id=$1 AND state='RESERVED' ORDER BY id`, [

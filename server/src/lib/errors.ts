@@ -37,6 +37,10 @@ export const handleError: ErrorRequestHandler = (error, _req, res, next) => {
     res.status(error.status).json({ code: 'INVALID_BODY', message: 'The request body could not be read.', fields: {} })
     return
   }
-  console.error(error)
+  if (['23505','23503'].includes(error.code)) {
+    res.status(409).json({code:'CONFLICT',message:'Check for duplicate or missing records.',fields:{}})
+    return
+  }
+  console.error(error.code ?? error.name)
   res.status(500).json({ code: 'INTERNAL_ERROR', message: 'An unexpected error occurred.', fields: {} })
 }

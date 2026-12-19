@@ -1,3 +1,5 @@
+import { ownerSession } from '../session.js'
+let authenticated: Awaited<ReturnType<typeof ownerSession>>
 import { once } from 'node:events'
 import type { Server } from 'node:http'
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest'
@@ -20,7 +22,7 @@ afterAll(async () => {
 })
 
 async function request(path: string, body?: unknown, method = 'POST') {
-  const response = await fetch(
+  const response = await authenticated(
     url + path,
     body === undefined
       ? undefined
@@ -45,6 +47,7 @@ beforeEach(async () => {
     INSERT INTO operators(name,code,wage_hour_p,home_zone) VALUES ('Driver','OP',10000,'SAN');
     INSERT INTO travel VALUES ('SAN','SAN',15);
   `)
+  authenticated = await ownerSession(url)
 })
 async function proposal(options: object = input) {
   const result = await request('/dispatch/preview', options)
@@ -64,8 +67,8 @@ test('two desks competing for one crew commit exactly one assignment and notice'
   const b = await proposal({
     ...input,
     booking_ids: [2],
-    override_actor: 'Desk',
-    override_reason: 'Urgent',
+    override_actor: 'Desk A',
+    override_reason: 'Urgent work',
   })
   const responses = await Promise.all([a, b].map((p) => request('/dispatch/confirm', p)))
   expect(responses.map((r) => r.status).sort()).toEqual([201, 409])
@@ -295,7 +298,7 @@ test('tool returns keep damage outside hire revenue and block reuse until repair
           payment_key: 'upi',
           method: 'UPI',
           amount_p: 10000,
-          reference: 'receipt',
+          reference: '123456789012',
         })
       ).status,
     ).toBe(201)
@@ -435,4 +438,38 @@ test('owner tracking keeps repayments and claim stages independent of operating 
     outstanding_p: 0,
     claims: [{ stage: 'DISBURSED', claim_p: 100000 }],
   })
+})
+
+test('role grants, operator scope and revocation apply even to direct API requests', async () => {
+  expect((await fetch(url+'/requests')).status).toBe(401)
+  for (const role of ['FIELD_OPERATOR','STORE_MECHANIC','DESK_MANAGER']) {
+    const credentials = {login:role+'@example.test',password:crypto.randomUUID()}
+    const account = await request('/users',{name:role,role,...credentials,operator_id:role==='FIELD_OPERATOR'?1:null})
+    expect(account.status).toBe(201)
+    expect(account.body).not.toHaveProperty('password_hash')
+    const response = await fetch(url+'/auth/login',{method:'POST',body:JSON.stringify(credentials),
+      headers:{'X-Dharti':'1','Content-Type':'application/json'}})
+    const cookie = response.headers.get('set-cookie')!.split(';')[0]
+    const asStaff = (path:string, body?:object) => fetch(url+path,{
+      method:body?'POST':'GET',headers:{cookie,'X-Dharti':'1','Content-Type':'application/json'},
+      body:JSON.stringify(body)
+    })
+    for (const path of ['/users','/reports/owner','/audit']) expect((await asStaff(path)).status).toBe(403)
+    if (role==='FIELD_OPERATOR') {
+      expect((await asStaff('/jobs?day='+day)).status).toBe(200)
+      expect((await asStaff('/jobs?day='+day+'&operator_id=2')).status).toBe(403)
+      expect((await asStaff('/invoices')).status).toBe(403)
+      expect((await asStaff('/dispatch?day='+day)).status).toBe(403)
+    } else if (role==='STORE_MECHANIC') {
+      expect(await (await asStaff('/dispatch?day='+day)).json()).not.toHaveProperty('queue')
+      expect((await asStaff('/dispatch/preview',input)).status).toBe(403)
+      expect((await asStaff('/store')).status).toBe(200)
+    } else {
+      expect((await asStaff('/requests')).status).toBe(200)
+      expect((await asStaff('/dispatch/preview',{...input,override_reason:'Farmer emergency'})).status).toBe(403)
+      expect((await asStaff('/auth/logout',{})).status).toBe(200)
+    }
+    expect((await request('/users/'+account.body.id,{active:false},'PATCH')).status).toBe(200)
+    expect((await asStaff('/auth/me')).status).toBe(401)
+  }
 })

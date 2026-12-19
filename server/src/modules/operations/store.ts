@@ -126,7 +126,7 @@ export function storeRouter({ withTx, now, lockCalendar }: FieldDependencies) {
       }),
     )
   })
-  router.get('/store', async (_req, res) => {
+  router.get('/store', async (req, res) => {
     res.json(
       await withTx(async (tx) => {
         await tx.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
@@ -160,7 +160,7 @@ export function storeRouter({ withTx, now, lockCalendar }: FieldDependencies) {
           low_stock: parts.rows.filter((p) => p.on_hand <= p.reorder_at),
           service_due: service.rows,
           open_repairs: repairs.rows,
-          disputed_segments: disputes.rows,
+          disputed_segments: req.user.role === 'OWNER' ? disputes.rows : [],
         }
       }),
     )
