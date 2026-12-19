@@ -35,3 +35,11 @@ export const confirm = preview.safeExtend({
   preview_token: z.string().length(64),
   proposals: z.array(proposal).min(1).max(100),
 })
+
+export const rainInput = z.strictObject({
+  assignment_ids: ids,
+  window_start_at: timestamp,
+  window_end_at: timestamp,
+  preview_token: z.string().length(64).optional(),
+})
+export type Rain = z.infer<typeof rainInput>

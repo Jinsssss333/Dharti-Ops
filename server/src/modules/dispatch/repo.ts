@@ -33,6 +33,7 @@ export async function calendar(tx: Tx) {
     FROM bookings b JOIN fields f ON f.id=b.field_id JOIN villages v ON v.id=f.village_id
     JOIN farmers farmer ON farmer.id=b.farmer_id
     WHERE b.status IN ('QUEUED','PAUSED') AND b.service <> 'REAPER'
+      AND NOT EXISTS (SELECT 1 FROM assignments a WHERE a.booking_id=b.id AND a.state IN ('RESERVED','ACTIVE'))
     ORDER BY b.requested_at,b.id`)
   const assets = await tx.query<Resource & { kind: string; condition: string }>(`
     SELECT id,code,home_zone,kind,condition,meter,next_service FROM assets

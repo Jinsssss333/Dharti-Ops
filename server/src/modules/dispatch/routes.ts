@@ -6,8 +6,32 @@ import { calendar } from './repo.js'
 import { board } from './planner.js'
 import { confirm, preview } from './schemas.js'
 import { confirmWave, previewWave } from './service.js'
+import { queryId } from '../../lib/validate.js'
+import { rainInput, reason } from './schemas.js'
+import { cancel, rain, recovery } from './recovery.js'
 
 export const router = Router()
+
+router.post('/dispatch/rain', async (req, res) => {
+  const input = rainInput.parse(req.body)
+  res.json(await withTx((tx) => rain(tx, input)))
+})
+
+router.post('/bookings/:id/cancel', async (req, res) => {
+  const id = queryId.parse(req.params.id)
+  const body = z.strictObject({ reason }).parse(req.body)
+  res.json(await withTx((tx) => cancel(tx, id, body.reason)))
+})
+
+router.get('/recovery', async (req, res) => {
+  const id = queryId.optional().parse(req.query.repair_id)
+  res.json(
+    await withTx(async (tx) => {
+      await tx.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
+      return recovery(tx, id)
+    }),
+  )
+})
 
 router.get('/dispatch', async (req, res) => {
   const day = z.iso.date().parse(req.query.day)
