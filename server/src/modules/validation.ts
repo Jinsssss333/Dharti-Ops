@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { text } from '../lib/validate.js'
 import { ApiError } from '../lib/errors.js'
 export { ApiError }
 
@@ -15,6 +16,6 @@ export const pathId = z
   .transform(Number)
   .pipe(id)
 export const amount = z.int().positive().max(1_000_000_000)
-export const entryKey = z.string().trim().min(1).max(160)
+export const entryKey = text.min(1).max(160)
 export const decimal = z.string().regex(/^\d{1,8}(?:\.\d{1,4})?$/)
-export const note = z.string().trim().min(1).max(1000)
+export const note = text.min(1).max(1000)

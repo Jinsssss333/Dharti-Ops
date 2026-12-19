@@ -1,10 +1,10 @@
 # Dharti Ops backend
 
-Teammate 1 owns the API setup, PostgreSQL connection, migration runner, shared clock and errors, farmer and field records, incoming requests, bookings and English message previews.
+Dharti Ops manages farm equipment bookings from the first call through crew dispatch, field work, invoicing and payment. The Express API also tracks tool rentals, repairs, parts, instalments and claims. See the [API contracts](docs/04-contracts.md) for all 43 routes.
 
 ## Start in Ubuntu WSL
 
-Use Node.js 24 and PostgreSQL. On a new installation, create an empty application database and a separate test database. Run these commands from the repository root.
+Use Node.js 24 and PostgreSQL. The example configuration uses the local WSL socket. For TCP, set `DATABASE_URL` and `TEST_DATABASE_URL` after copying the environment file and before migrating. On a new installation, create an empty application database and a separate test database. Run these commands from the repository root.
 
 ```sh
 nvm use
@@ -18,9 +18,11 @@ npm run build
 npm start
 ```
 
-The example environment connects through the PostgreSQL socket as your WSL user. If you use a separate login, set `DATABASE_URL` and `TEST_DATABASE_URL` in the ignored `.env` file. For an existing installation, keep your credentials and point the application at an empty database or a database containing your own records. Remove the old `DEMO_MODE` and `DEMO_START` settings. Changing databases preserves the old records separately.
+For an existing installation, keep your credentials and point the application at an empty database or a database containing your own records. Remove the old `DEMO_MODE` and `DEMO_START` settings. Changing databases preserves the old records separately.
 
-Use `GET /api/health` at `http://127.0.0.1:5000` to check the running server and PostgreSQL. If it returns HTTP 503 with `db: true`, the server can reach PostgreSQL but a required table or view is missing. Check the configured database and run `npm run db:migrate`. Migrations run in filename order and record successful applications. They create tables without populating business records.
+Use `GET /api/health` at `http://127.0.0.1:5000` to check the running server and PostgreSQL. If it returns HTTP 503 with `db: true`, the server can reach PostgreSQL but a required table, view or column is missing. Check the configured database and run `npm run db:migrate`. Migrations run in filename order and record successful applications. They create tables without populating business records.
+
+Upgrading from migration 005 requires `npm run db:migrate` before restarting. Migration 006 preserves the original area confirmation for finish retries.
 
 The API uses the system clock and returns timestamps with UTC offsets.
 
@@ -37,18 +39,26 @@ The API uses the system clock and returns timestamps with UTC offsets.
 
 A normal request creates one booking. A GROUP request can include up to 20 rows with optional `agreed_rate_p` in integer paise. The rate defaults are ₹1,000 per hour for ROTAVATOR, ₹900 per acre for DRILL and ₹2,000 per acre for HARVEST. REAPER creates an offer pending consent and terms.
 
-Give Teammate 2 the **booking ID**, ticket and requested time window from the same database. A queued ticket acknowledges the request. Dispatch confirms a slot when it reserves all required resources. Each teammate's local PostgreSQL database has its own IDs.
+Keep the **booking ID**, ticket and requested time window for dispatch. A queued ticket acknowledges the request. Dispatch confirms a slot when it reserves all required resources. Each teammate's local PostgreSQL database has its own IDs.
 
 If the booking response is lost, use `GET /api/requests?id={request_id}` and inspect the request's `bookings` array to recover the saved tickets. Use `GET /api/requests?state=LINKED` to list linked requests. For a group submission, check the `fields` object of a validation error for all affected row numbers. The first row has index zero.
 
+## Dispatch and recovery
+
+Register the fleet and operators with `POST /api/assets` and `POST /api/operators`. Configure travel times and review availability using the [dispatch guide](server/src/modules/dispatch/README.md).
+
+1. Check the queue with `GET /api/dispatch?day=YYYY-MM-DD` for the India date.
+2. Send `booking_ids`, `minutes` and `earliest_at` to `POST /api/dispatch/preview`.
+3. Send the same input with the returned `proposals` and `preview_token` to `POST /api/dispatch/confirm`. Preview again after a 409. Keep the returned assignment IDs for field work.
+
+Use `POST /api/dispatch/rain` to reschedule future reservations or a single blocked or missed start. After a breakdown, inspect `GET /api/recovery` for affected tickets and remaining work.
+
 ## Field operations and finance
 
-The integration branch includes the dispatch schema in migration 002 and the shared calendar locks. Teammate 2 should reuse these when adding the scheduling endpoints. Until dispatch supplies a confirmed assignment, an intake booking stays queued.
-
-Use the assignment ID with `POST /api/assignments/{id}/start`. Upload field evidence to `POST /api/media` using the multipart field `photo`. Files go to `UPLOAD_DIR` or the local uploads folder. Submit measurements to `POST /api/segments/{id}/finish`. Accepted work returns an invoice ID. Read it at `GET /api/invoices/{id}` and record receipts at `POST /api/invoices/{id}/payments`. Reuse the same payment key on retries. See [API contracts](docs/04-contracts.md) for payloads.
+Use the assignment ID with `POST /api/assignments/{id}/start`. Upload field evidence to `POST /api/media` using the multipart field `photo`. Files go to `UPLOAD_DIR` or the local uploads folder. Record diesel at `POST /api/segments/{id}/diesel`. Report a breakdown at `POST /api/segments/{id}/breakdown` or submit final measurements to `POST /api/segments/{id}/finish`. Resolve a dispute with `POST /api/segments/{id}/accept`. The response shows the segment decision and booking status separately. A completed booking returns an invoice ID. Read it at `GET /api/invoices/{id}` and record receipts at `POST /api/invoices/{id}/payments`. Reuse the same payment key on retries. See [API contracts](docs/04-contracts.md) for payloads.
 
 ## Run the integration checks
 
-Run `npm test` with both databases reachable. The runner compares their identities before writing and refuses to run if they match. Vitest creates a temporary schema per test file in the test database, runs the actual migrations, then removes that schema. The test user needs permission to create schemas. Checks use an ephemeral local HTTP port and empty business tables.
+Run `npm test` with both databases reachable. The runner compares their identities before writing and refuses to run if they match. Vitest creates a temporary schema per test file in the test database, runs the actual migrations, then removes that schema. The test user needs permission to create schemas. Checks use an ephemeral local HTTP port. Intake checks start with empty tables. Dispatch and field tests create temporary records in isolated schemas.
 
 The planning documents in `docs/` describe the original prototype scenarios. This branch runs with user-entered data. The seed command, simulated clock and Rain Rush data generator have been retired.

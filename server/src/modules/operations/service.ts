@@ -96,9 +96,9 @@ export async function startJob(
   if (conflict.rowCount)
     throw new ApiError(409, 'CREW_BUSY', 'Wait for the previous job and travel to finish.')
   const result = await tx.query(
-    `INSERT INTO segments(assignment_id,started_at,meter_start)
-    VALUES ($1,$2,$3) RETURNING id AS segment_id, started_at`,
-    [assignmentId, now, meterStart],
+    `INSERT INTO segments(assignment_id,started_at,meter_start,wage_hour_p)
+    SELECT $1,$2,$3,wage_hour_p FROM operators WHERE id=$4 RETURNING id AS segment_id, started_at`,
+    [assignmentId, now, meterStart, job.operator_id],
   )
   await tx.query("UPDATE assignments SET state='ACTIVE' WHERE id=$1", [assignmentId])
   await tx.query("UPDATE bookings SET status='ACTIVE' WHERE id=$1", [job.booking_id])
@@ -123,7 +123,8 @@ async function finalise(tx: PoolClient, bookingId: number, now: Date) {
     SELECT 'REAP-'||b.id,b.request_id,b.farmer_id,b.field_id,'REAPER',$2,
       b.window_start_at,b.window_end_at,b.crop,'ACRE',b.agreed_acres,'OFFERED',b.id
     FROM bookings b WHERE b.id=$1 AND b.service='HARVEST'
-    ON CONFLICT(parent_id) DO NOTHING`,
+    ON CONFLICT(request_id,field_id,service) DO UPDATE
+      SET parent_id=excluded.parent_id WHERE bookings.parent_id IS NULL`,
     [bookingId, now],
   )
 }
@@ -149,7 +150,8 @@ export async function finishJob(
     `
     SELECT *, (meter_end=$2 AND stuck_min=$3 AND acres=$4 AND photo_id=$5
       AND CASE WHEN acceptance_note IS NULL THEN decision ELSE 'DISPUTED' END=$6
-      AND variance_confirmed=$7 AND note=$8) AS identical,
+      AND (finish_variance_confirmed IS NULL OR finish_variance_confirmed=$7)
+      AND note=$8) AS identical,
       ($2::numeric-meter_start)*60-$3::int AS minutes_left
     FROM segments WHERE id=$1 FOR UPDATE`,
     [
@@ -187,7 +189,8 @@ export async function finishJob(
   const now = deps.now()
   await tx.query(
     `UPDATE segments SET ended_at=$2, meter_end=$3, stuck_min=$4, acres=$5,
-    photo_id=$6, decision=$7, variance_confirmed=$8, note=$9, acknowledged_at=$10 WHERE id=$1`,
+    photo_id=$6, decision=$7, variance_confirmed=$8, finish_variance_confirmed=$8,
+    note=$9, acknowledged_at=$10 WHERE id=$1`,
     [
       segmentId,
       now,
@@ -229,7 +232,8 @@ export async function acceptDispute(
   const job = await lockJob(tx, deps, { segmentId })
   const segment = (await tx.query('SELECT * FROM segments WHERE id=$1 FOR UPDATE', [segmentId])).rows[0]
   if (segment.decision !== 'DISPUTED') {
-    if (segment.acceptance_note === ack) return outcome(tx, job.booking_id)
+    if (segment.acceptance_note === ack)
+      return { ...(await outcome(tx, job.booking_id)), decision: segment.decision }
     throw new ApiError(409, 'NO_DISPUTE', 'This segment is not awaiting review.')
   }
   if (job.state === 'FINISHED' && !confirmed && !segment.variance_confirmed)
@@ -241,5 +245,5 @@ export async function acceptDispute(
     [segmentId, now, ack, confirmed],
   )
   if (job.status === 'DISPUTED') await finalise(tx, job.booking_id, now)
-  return outcome(tx, job.booking_id)
+  return { ...(await outcome(tx, job.booking_id)), decision: 'ACCEPTED' }
 }

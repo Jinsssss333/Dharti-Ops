@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+export const zone = z.enum(['SAN', 'DEP', 'MHO', 'HAT', 'RAU'])
+
 // PostgreSQL integer IDs and text columns have a narrower range than JS numbers and strings.
 export const id = z.number().int().positive().max(2147483647)
 export const queryId = z.string().regex(/^\d+$/).transform(Number).pipe(id)

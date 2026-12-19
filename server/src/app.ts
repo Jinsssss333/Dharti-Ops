@@ -16,13 +16,16 @@ export function createApp() {
   api.get('/health', async (_req, res) => {
     let ready: boolean
     try {
-      // A fresh database can answer SELECT 1 before any intake routes can read it.
+      // A fresh database can answer SELECT 1 before API routes can read it.
       const result = await pool.query<{ ready: boolean }>(`
         SELECT to_regclass('villages') IS NOT NULL AND to_regclass('farmers') IS NOT NULL
            AND to_regclass('fields') IS NOT NULL AND to_regclass('requests') IS NOT NULL
            AND to_regclass('bookings') IS NOT NULL AND to_regclass('outbox') IS NOT NULL
            AND to_regclass('assignments') IS NOT NULL AND to_regclass('segments') IS NOT NULL
-           AND to_regclass('invoice_balances') IS NOT NULL AS ready
+           AND to_regclass('invoice_balances') IS NOT NULL
+           AND to_regclass('emis') IS NOT NULL AND to_regclass('claims') IS NOT NULL
+           AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('segments')
+                       AND attname='finish_variance_confirmed' AND NOT attisdropped) AS ready
       `)
       ready = result.rows[0].ready
     } catch {
