@@ -23,7 +23,9 @@ export function createApp() {
            AND to_regclass('bookings') IS NOT NULL AND to_regclass('outbox') IS NOT NULL
            AND to_regclass('assignments') IS NOT NULL AND to_regclass('segments') IS NOT NULL
            AND to_regclass('invoice_balances') IS NOT NULL
-           AND to_regclass('emis') IS NOT NULL AND to_regclass('claims') IS NOT NULL AS ready
+           AND to_regclass('emis') IS NOT NULL AND to_regclass('claims') IS NOT NULL
+           AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('segments')
+                       AND attname='finish_variance_confirmed' AND NOT attisdropped) AS ready
       `)
       ready = result.rows[0].ready
     } catch {

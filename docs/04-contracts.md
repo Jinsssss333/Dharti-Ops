@@ -49,6 +49,10 @@ Use one row for a normal request and up to 20 for a GROUP. Only GROUP may overri
 | POST /bookings/:id/cancel | reason | new state or conflict |
 | GET /recovery | ?repair_id=... | repairs, paused jobs, affected bookings, alternatives |
 
+Free counts include individual resources that can reach at least one zone and fit one minute of work before closing and the next commitment. Preview checks the requested crew, zone, duration and booking window.
+
+Bulk rain moves require future reservations. For a blocked start (`CREW_BUSY`) or missed slot, preview and confirm just that assignment with a new window. The server rechecks the block or expiry, preserves prior work and queue priority, and records one delay notice. A repeat confirmation returns 409.
+
 Example proposal from the preview. A user can accept the proposal or ask for a new time. On commit re-run the planner against current data, compare the exact proposed IDs and slots, and reject a changed plan with 409. Never trust the client's crew list.
 
 ```json
@@ -69,7 +73,7 @@ Use the same preview/confirm pair with a PAUSED booking ID to replace a broken c
 | GET /media/:id | — | stored image by lookup only |
 | POST /segments/:id/diesel | liters, cost_p, entry_key | id and powered asset |
 | POST /segments/:id/finish | example below | booking_id, status, invoice_id or null |
-| POST /segments/:id/accept | acknowledgement note for unchanged disputed work | decision and invoice_id if now eligible |
+| POST /segments/:id/accept | note, variance_confirmed? for unchanged disputed work | decision, booking_id, status, invoice_id or null |
 | POST /segments/:id/breakdown | finish fields plus issue, part_id? | repair_id, affected_count, remaining_acres, booking_id |
 | GET /store | — | tools, rentals, low_stock, service_due, open_repairs, disputed_segments |
 | POST /rentals | tool_id, farmer_id, due_at, out_condition, deposit_p | id and issued_at |
@@ -79,6 +83,8 @@ Use the same preview/confirm pair with a PAUSED booking ID to replace a broken c
 ```json
 {"meter_end":"124.0000","stuck_min":60,"acres":"3.0000","photo_id":21,"decision":"ACCEPTED","variance_confirmed":true,"note":"Farmer confirmed on screen"}
 ```
+
+Retry finish with the original inputs even after later acceptance. The response reflects the current booking and invoice. Accepting an interrupted segment can return `decision: ACCEPTED` with `status: PAUSED` and a null invoice.
 
 Include `variance_confirmed: true` on final acceptance if cumulative acres differ from the booking estimate. Use the shared server clock for start, finish, issue and return. Treat the start meter as the last known machine reading. A no-work breakdown may report zero acres and no photo. Require evidence and acknowledgement for productive segments. An interrupted segment never issues a final invoice on its own.
 
@@ -99,15 +105,17 @@ Include `variance_confirmed: true` on final acceptance if cumulative acres diffe
 
 ## Cross-module functions
 
-M1 exports `Tx = PoolClient` and `withTx<T>(fn: (tx: Tx) => Promise<T>): Promise<T>` in server/src/lib/db.ts. All functions below are async and take that same connection. Only the outermost caller commits. Use type-only imports between features. M1 supplies shared interfaces for the first tests.
+M1 exports `Tx = PoolClient` and `withTx<T>(fn: (tx: Tx) => Promise<T>): Promise<T>` in server/src/lib/db.ts. All functions below are async and take that same connection. Only the outermost caller commits. Use type-only imports between features. The job functions receive `deps: FieldDependencies` from `field-api.ts` for the clock, transaction helper, locks and upload directory.
 
 | Owner / file under server/src/modules | Function and effect |
 |---|---|
 | M1 intake/service.ts | `writeNotice(tx, bookingId, kind, eventKey): Promise<void>` renders from saved state and ignores duplicate event keys. |
 | M2 dispatch/locks.ts | `lockCalendar(tx): Promise<void>` takes the schedule gate. `lockCrew(tx, bookingId, assetIds, operatorIds): Promise<void>` locks rows in canonical order. |
 | M2 dispatch/service.ts | `interruptCrew(tx, assignmentId, repairId): Promise<number[]>` marks current assignment interrupted and booking paused, releases future slots for broken asset, and writes notices. Returns affected future booking IDs. |
-| M3 operations/service.ts | `startJob(tx, assignmentId, meterStart): Promise<number>` returns segment ID. `finishJob(tx, segmentId, input): Promise<{booking_id:number,status:string,invoice_id:number|null}>` records work and calls M4 if eligible. |
-| M4 finance/service.ts | `issueBooking(tx, bookingId): Promise<number>` and `issueRental(tx, rentalId): Promise<number>` calculate and return a unique invoice ID from saved data. No network calls. |
+| M3 operations/service.ts | `startJob(tx, assignmentId, meterStart, deps)` returns `{replay, segment_id, started_at}`. |
+| M3 operations/service.ts | `finishJob(tx, segmentId, input, deps)` returns `{booking_id, status, invoice_id}` and issues an invoice when eligible. |
+| M3 operations/service.ts | `acceptDispute(tx, segmentId, ack, confirmed, deps)` returns `{booking_id, status, invoice_id, decision}`. |
+| M4 finance/service.ts | `issueBooking(tx, bookingId, now?): Promise<number>` and `issueRental(tx, rentalId): Promise<number>` calculate and return a unique invoice ID from saved data. No network calls. |
 
 **Coordination** — M3 obtains the gate before reading assignments for any change. In a breakdown lock all affected booking rows in order before locking the asset. Store the repair and call M2 in the same transaction. M2 must avoid importing M3 code. M3 closes assignments on ordinary finish, sets COMPLETED before calling M4 once all productive segments are accepted, and inserts the unique reaper offer on harvest completion. If older disputed work remains, hold the booking in DISPUTED on final finish. Review of a paused partial segment clears only that decision. Resume still requires a new assignment. M4 has no dependency on the other routers.
 

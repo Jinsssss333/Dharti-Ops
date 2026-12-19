@@ -219,6 +219,14 @@ test('a missed call reaches a paid-in-part invoice through the reserved assignme
     const invoice = (await request(path)).body
     expect(invoice).toMatchObject({ total_p: 300000, paid_p: 100000, due_p: 200000 })
     expect(Number(invoice.lines[0].engine_hours)).toBe(4)
+    const date = windowInput.window_start_at.slice(0, 10)
+    const report = await request('/reports/owner?from=' + date + '&to=' + date)
+    expect(report.body).toMatchObject({
+      billed_p: 300000,
+      collected_p: 100000,
+      outstanding_p: 200000,
+      by_village: [{ village_id: 1, due_p: 200000 }],
+    })
   } finally {
     vi.useRealTimers()
   }
