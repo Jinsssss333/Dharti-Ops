@@ -4,6 +4,16 @@ const title = code => ({
   'reports.view':'View financial reports', 'exports.download':'Download CSV and report files',
   'payments.collect':'Record payments', 'audit.view':'View full audit history'
 }[code] || code.split('.').reverse().join(' ').replace(/^./,c=>c.toUpperCase()))
+const workspace={
+  'farmers.view':['farmers.create','fields.create','villages.manage','bookings.create','calls.create','insights.view'],
+  'dispatch.view':['bookings.cancel','dispatch.assign','dispatch.rain','operators.create'],
+  'jobs.view':['jobs.start','jobs.finish','jobs.fuel','jobs.breakdown','jobs.photos'],
+  'inventory.view':['rentals.issue','rentals.return','parts.update','parts.create','repairs.create','repairs.resolve','equipment.create','claims.manage','instalments.manage'],
+  'invoices.view':['payments.collect','khata.manage'],
+  'reports.view':['payroll.view','claims.manage','instalments.manage'],
+  'disputes.view':['disputes.accept'],
+  'jobs.photos':['jobs.finish']
+}
 const applicable=(code,role)=>!code.startsWith('jobs.') || code==='jobs.all' || role==='FIELD_OPERATOR'
 const period=n=>n===null?'Permanent':n%1440===0?n/1440+' days':n%60===0?n/60+' h':n+' min'
 
@@ -13,15 +23,19 @@ export function team(data,ui){
   const owner=user.role==='OWNER'
   const manager=owner||user.role==='ADMIN'
   const duration=(initial=60)=>{
-    const options=[[60,'1 hour'],[1440,'24 hours'],[10080,'7 days'],['always','Permanent'],['custom','Custom end date']]
+    const options=[[60,'1 hour'],[1440,'24 hours'],[10080,'7 days'],['always','Permanent'],['custom','Custom duration']]
     if(initial && !options.some(([v])=>v===initial))options.push([initial,period(initial)])
     return select('Duration','duration',options,initial??'always')+
-      '<div hidden>'+field('Expires at (local time)','until','datetime-local','','disabled')+'</div>'
+      '<div hidden>'+field('Minutes from approval or save','minutes','number','','disabled min="1" max="5256000"')+'</div>'
   }
   const choices=catalog.filter(p=>applicable(p.code,user.role)&&!can(p.code)&&
     !requests.some(q=>q.user_id===user.id&&q.status==='pending'&&q.permission===p.code))
+  function requestLabel(code){
+    const missing=Object.keys(workspace).filter(key=>workspace[key].includes(code)&&!can(key))
+    return title(code)+(missing.length?' · Also request '+missing.map(title).join(', '):'')
+  }
   const ask=choices.length?card('Request access',form('ask',
-    select('Permission','permission',choices.map(p=>[p.code,title(p.code)]))+
+    select('Permission','permission',choices.map(p=>[p.code,requestLabel(p.code)]))+
     field('Why do you need access?','reason','text','','required maxlength="500"')+duration(),'Send request')):''
   const pending=requests.filter(q=>q.status==='pending'&&q.user_id!==user.id)
   const inbox=card('Access requests',list(requests,q=>{
@@ -80,8 +94,8 @@ export async function saveAccess(kind,id,node,values,api){
   const permissions=new FormData(node).getAll('permissions')
   const minutes=()=>{
     if(values.duration==='always')return null
-    const n=values.duration==='custom'?Math.ceil((Date.parse(values.until)-Date.now())/60000):Number(values.duration)
-    if(!Number.isInteger(n)||n<1)throw Error('Choose a future expiry.')
+    const n=values.duration==='custom'?Number(values.minutes):Number(values.duration)
+    if(!Number.isInteger(n)||n<1)throw Error('Enter a positive duration in minutes.')
     return n
   }
   if(kind==='template')await api('access/roles',{code:id||undefined,name:values.name,permissions},'PUT')

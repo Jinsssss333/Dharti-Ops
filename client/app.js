@@ -37,11 +37,12 @@ const actionPermissions={
 function visible(action){
   const [key,sub]=action.split(':')
   if(key==='finish')return can('jobs.breakdown')||(can('jobs.finish')&&can('jobs.photos'))
+  if(key==='farmer')return can('bookings.create')
   const code=actionPermissions[key==='focus'?sub:key]
   return !code||can(code)
 }
 const button = (text,action,primary=false) => !visible(action)?'': `<button type="button" data-action="${action}" class="${primary?'primary':''}">${text}</button>`
-const card = (title,body,extra='') => `<article><section><h2>${title}</h2>${extra}</section>${body}</article>`
+const card = (title,body,extra='') => !body&&!extra?'': `<article><section><h2>${title}</h2>${extra}</section>${body}</article>`
 const columns = (left,right) => `<div class="columns"><div class="stack">${left}</div><div class="stack">${right}</div></div>`
 const row = (title,description,action='') => `<div class="row"><div><strong>${escape(title)}</strong><small>${escape(description)}</small></div>${action}</div>`
 const list = (items,render,empty) => items.length ? items.map(render).join('') : `<div class="empty">${icon(page)}${empty}</div>`
@@ -100,19 +101,19 @@ function access(data){
   const {items,operators,audit,roles}=data
   const roleNames=Object.fromEntries(roles.map(r=>[r.code,r.name]))
   function directory(){
-  const permissions = account=>select('Role','role',Object.entries(roleNames),account?.role)+
-    '<div class="operator-link" '+(account?.operator_id?'':'hidden')+'>'+
-    select('Linked operator','operator_id',operators.map(o=>[o.id,o.name+' · '+o.code]),account?.operator_id)
-      .replace('required',account?.operator_id?'required':'disabled')+
-    '<small>Register new operators in Dispatch first.</small></div>'
-  const create=card('Create staff account',form('account',field('Name','name')+field('Email or phone','login')+
-    newPassword(true)+permissions(),'Create account'))
-  const team=card('Staff directory',items.map(a=>a.id===user.id?row(a.name,a.login,badge('You')):
-    fold(escape(a.name+' · '+roleNames[a.role]+(a.active?'':' · Disabled')),
-      form('account:'+a.id,'<p>'+escape(a.login)+'</p>'+permissions(a)+newPassword(false)+
-        '<small>Leave blank to keep the current password. Saving signs this user out.</small>'+
-        '<label><input type="checkbox" name="active" '+(a.active?'checked':'')+'>Active</label>','Save access'))).join(''),badge(items.length+' accounts'))
-  return columns(create,team)
+    const permissions = account=>select('Role','role',Object.entries(roleNames),account?.role)+
+      '<div class="operator-link" '+(account?.operator_id?'':'hidden')+'>'+
+      select('Linked operator','operator_id',operators.map(o=>[o.id,o.name+' · '+o.code]),account?.operator_id)
+        .replace('required',account?.operator_id?'required':'disabled')+
+      '<small>Register new operators in Dispatch first.</small></div>'
+    const create=card('Create staff account',form('account',field('Name','name')+field('Email or phone','login')+
+      newPassword(true)+permissions(),'Create account'))
+    const team=card('Staff directory',items.map(a=>a.id===user.id?row(a.name,a.login,badge('You')):
+      fold(escape(a.name+' · '+roleNames[a.role]+(a.active?'':' · Disabled')),
+        form('account:'+a.id,'<p>'+escape(a.login)+'</p>'+permissions(a)+newPassword(false)+
+          '<small>Leave blank to keep the current password. Saving signs this user out.</small>'+
+          '<label><input type="checkbox" name="active" '+(a.active?'checked':'')+'>Active</label>','Save access'))).join(''),badge(items.length+' accounts'))
+    return columns(create,team)
   }
   const history=()=>card('Audit history',list(audit,a=>fold(escape(time(a.created_at)+' · '+a.action.replaceAll('_',' ')),
     row(a.actor_name||'Account '+a.actor_user_id,a.actor_role+' · '+a.entity_type+' #'+a.entity_id)+
@@ -216,8 +217,8 @@ function desk({requests,farmers,villages}){
   const copilot=card('Dharti Copilot',fold('Draft a booking from call notes',
     form('draft',field('Farmer, village, crop, service and timing','text')+
       '<p>Checks saved fields and previews a 60-minute slot. Review the draft before booking.</p>','Prepare draft'))+
-    fold('Ask about operations',form('query',field('Overdue tools, village dues'+(can('reports.view')?' or diesel costs':''),'text'),'Run local query')+
-    '<div id="answer" role="status"></div>'))
+    (can('insights.view')?fold('Ask about operations',form('query',field('Overdue tools, village dues'+(can('reports.view')?' or diesel costs':''),'text'),'Run local query')+
+    '<div id="answer" role="status"></div>'):''))
   return setup(villages,farmers,village,farmer)+columns(inbox+search+copilot,booking+tickets)+
     (data.map?card('Indore · Operations map','<div id="map">'+clusterMap(data.map,false,{escape,money,row,badge})+'</div>'):'')
 }
@@ -263,12 +264,13 @@ function dispatch({board,recovery}){
 }
 function jobs({board,jobs}){
   const picker=operator?dayPicker():fields(dayPicker()+select('Operator','operator',board.operators.map(o=>[o.id,o.name+' · '+o.code]),params.get('operator')))
+  const ownShift=owner||operator||Number(params.get('operator'))===user.operator_id
   const assignments=list(jobs,j=>{
     const info=row(j.ticket+' · '+j.farmer,j.field+' · '+j.service+' · '+j.power_code+' · '+time(j.start_at),badge(j.state))
-    if(j.state==='RESERVED') return info+form('start:'+j.assignment_id,decimal('Opening meter (hours)','meter_start',j.meter),'Start job')
+    if(ownShift&&j.state==='RESERVED') return info+form('start:'+j.assignment_id,decimal('Opening meter (hours)','meter_start',j.meter),'Start job')
     return info
   },operator||params.has('operator')?'No confirmed jobs yet':'Choose an operator to see their shift.')
-  const work=list(jobs.filter(j=>j.state==='ACTIVE'),j=>row(j.ticket,j.power_code+' · Opening meter '+Number(j.meter))+
+  const work=!ownShift?'':list(jobs.filter(j=>j.state==='ACTIVE'),j=>row(j.ticket,j.power_code+' · Opening meter '+Number(j.meter))+
     fold('Record diesel',form('diesel:'+j.segment_id,decimal('Litres','liters')+cash('Cost (₹)','cost'),'Save diesel'))+
     form('finish:'+j.segment_id,fields(decimal('Closing meter','meter_end')+field('Excluded minutes','stuck_min','number',0,'required min="0"'))+
       decimal('Completed acres','acres',Number(j.remaining_acres))+(can('jobs.photos')?field('Field photo · JPEG or PNG, up to 5 MiB','photo','file','','accept="image/jpeg,image/png"'):'')+
@@ -287,7 +289,7 @@ const types=['TRACTOR','COMBINE','DRILL','ROTAVATOR','REAPER','PUMP','SPRAYER']
 function inventory(stock){
   const count=(label,name,value=0)=>field(label,name,'number',value,'required min="0"')
   const parts=card('Spare parts',list(stock.parts,p=>fold(escape(p.name+' · '+p.code+' · '+p.on_hand+' on hand'),
-    form('stock:'+p.id,fields(count('On hand','on_hand',p.on_hand)+count('Restock at','reorder_at',p.reorder_at)),'Update stock')),'No spare parts registered')+
+    row(p.name,p.on_hand+' on hand · reorder at '+p.reorder_at)+form('stock:'+p.id,fields(count('On hand','on_hand',p.on_hand)+count('Restock at','reorder_at',p.reorder_at)),'Update stock')),'No spare parts registered')+
     fold('Register part',form('part',field('Code','code')+field('Name','name')+select('Fits','asset_kind',types)+
       fields(count('On hand','on_hand')+count('Restock at','reorder_at')),'Save part')),badge(stock.low_stock.length+' low',stock.low_stock.length>0))
   const tags=card('Tool tags',list(stock.tools,t=>row(t.code,t.available?'Available':t.rental_id?'On loan':t.condition,button('Print QR','tag:'+t.id)),'Register a pump or sprayer to print its serial.'))
@@ -302,10 +304,10 @@ function store({stock,farmers}){
     (fold('Register equipment',form('asset',field('Serial / code','code')+select('Type','kind',types)+
       select('Home zone','home_zone',zones)+decimal('Meter','meter','0')+field('Next service meter (optional)','next_service','number','','min="0" step="any"'),'Register asset'))))
   const repairs=card('Mechanic Bay',list(stock.open_repairs,r=>fold(escape(r.code+' · '+r.issue),
-    form('repair:'+r.id,cash('Repair cost (₹)','cost')+field('Next service meter (optional)','next_service','number','','min="0" step="any"'),'Resolve repair')),'No units in repair')+
+    row(r.code,r.issue)+form('repair:'+r.id,cash('Repair cost (₹)','cost')+field('Next service meter (optional)','next_service','number','','min="0" step="any"'),'Resolve repair')),'No units in repair')+
     fold('Schedule repair',form('maintenance',select('Equipment','asset_id',stock.assets.map(a=>[a.id,a.code]))+field('Issue','issue')+select('Required part (optional)','part_id',stock.parts.map(p=>[p.id,p.code+' · '+p.name])).replace('required',''),'Open repair')),badge(stock.open_repairs.length+' active'))
   const returns=card('Overdue Returns & Inspection',list(stock.rentals,r=>fold(escape(r.code+' · '+r.name+' · '+(r.overdue?r.days_overdue+' days overdue':'Due '+time(r.due_at))),
-    form('return:'+r.id,field('Return condition','in_condition')+check('Damaged','damaged')+cash('Damage deduction (₹)','damage',0),'Complete return')),'No tools on loan'))
+    row(r.name,'Due '+time(r.due_at))+form('return:'+r.id,field('Return condition','in_condition')+check('Damaged','damaged')+cash('Damage deduction (₹)','damage',0),'Complete return')),'No tools on loan'))
   const alerts=[
     ...stock.service_due.map(a=>button(escape(a.code)+' · service due by '+Number(a.overdue_hours)+' h','service:'+a.id)),
     ...stock.low_stock.map(p=>button(escape(p.name)+' · '+p.on_hand+' left','focus:stock:'+p.id)),
@@ -393,7 +395,7 @@ async function load(key,query,date){
 }
 function showNotices(latest){
   const key='access-review-'+latest.id
-  if(page==='access'&&(params.get('tab')==='requests'||(!manager&&!params.has('tab')))&&latest.last_review)
+  if(page==='access'&&data.requests?.some(q=>q.user_id===user.id&&q.reviewed_at===latest.last_review)&&(params.get('tab')==='requests'||(!manager&&!params.has('tab')))&&latest.last_review)
     localStorage.setItem(key,latest.last_review)
   const changed=latest.last_review&&latest.last_review!==localStorage.getItem(key)
   const label=latest.pending?latest.pending+' pending':changed?'Request updated':''
@@ -402,6 +404,10 @@ function showNotices(latest){
 async function refreshAccess(){
   const latest=await api('auth/me')
   if(latest.id!==user.id||latest.role_name!==user.role_name||latest.permissions.join()!==user.permissions.join()){
+    if(latest.id===user.id&&main.querySelector('form:focus-within')){
+      $('#notice').textContent='Your permissions changed. Refresh to update the available actions.'
+      return
+    }
     location.reload()
     return
   }
@@ -472,7 +478,7 @@ function navigate(name,value){
 main.onchange=async ({target})=>{
   const {name,value}=target
   if(name==='duration'){
-    const until=target.form.elements.until
+    const until=target.form.elements.minutes
     until.closest('div').hidden=until.disabled=value!=='custom'
     until.required=!until.disabled
   }

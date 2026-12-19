@@ -140,4 +140,3 @@ BEGIN
     EXECUTE format('CREATE TRIGGER log_change AFTER INSERT OR UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION record_change()',entity);
   END LOOP;
 END $$;
-
