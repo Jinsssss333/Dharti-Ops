@@ -8,6 +8,8 @@ export const id = z.number().int().positive().max(2147483647)
 export const queryId = z.string().regex(/^\d+$/).transform(Number).pipe(id)
 export const text = z.string().trim().refine((value) => !value.includes('\0'), 'Remove the null character.')
 
+export const mobile = text.regex(/^(?:\+91)?[6-9]\d{9}$/, 'Enter a 10-digit Indian mobile number starting with 6, 7, 8 or 9, optionally prefixed with +91.')
+
 export const timestamp = z.iso.datetime({ offset: true }).refine((value) => {
   if (!Number.isFinite(Date.parse(value)) || value.startsWith('0000-')) return false
   // Zod accepts offsets such as +21:45, which PostgreSQL rejects.

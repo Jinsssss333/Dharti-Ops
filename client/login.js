@@ -1,3 +1,4 @@
+import { validateMobile } from './mobile.js'
 const form = document.querySelector('form')
 const button = form.querySelector('button')
 const error = document.querySelector('[role=alert]')
@@ -18,7 +19,10 @@ try {
   form.elements.name.parentElement.hidden = !setup
   form.elements.name.disabled = !setup
   form.elements.name.required = setup
-  if (setup) password.autocomplete = 'new-password'
+  if (setup) {
+    password.autocomplete = 'new-password'
+    form.elements.login.oninput = () => validateMobile(form.elements.login)
+  }
   form.onsubmit = async event => {
     event.preventDefault()
     error.textContent = ''

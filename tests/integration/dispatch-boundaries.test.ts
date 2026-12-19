@@ -48,10 +48,10 @@ beforeEach(async () => {
   await pool.query(`
     TRUNCATE villages,assets,operators,requests,travel,media RESTART IDENTITY CASCADE;
     INSERT INTO villages(name,zone) VALUES ('West','SAN');
-    INSERT INTO farmers(name,phone,village_id) VALUES ('Farmer','1234567890',1);
+    INSERT INTO farmers(name,phone,village_id) VALUES ('Farmer','9876543210',1);
     INSERT INTO fields(farmer_id,village_id,label,input_qty,input_unit,applied_factor,acres,crop)
       VALUES (1,1,'North',5,'ACRE',1,5,'Rice');
-    INSERT INTO requests(source,phone) SELECT 'CALL','1234567890' FROM generate_series(1,3);
+    INSERT INTO requests(source,phone) SELECT 'CALL','9876543210' FROM generate_series(1,3);
     INSERT INTO bookings(request_id,farmer_id,field_id,service,requested_at,window_start_at,window_end_at,crop,rate_p,unit,agreed_acres,status)
       SELECT id,1,1,'ROTAVATOR',now(),'2090-01-02 06:00+05:30','2090-01-02 18:00+05:30','Rice',100000,'HOUR',5,'QUEUED'
       FROM requests ORDER BY id;
@@ -199,7 +199,7 @@ test('twenty intake tickets yield five distinct drill crews and fifteen waiting 
       SELECT 'Driver'||n,'OP'||n,10000,'SAN',n<=8 FROM generate_series(2,10) n;
     INSERT INTO fields(farmer_id,village_id,label,input_qty,input_unit,applied_factor,acres,crop)
       SELECT 1,1,'Plot '||n,2,'ACRE',1,2,'Rice' FROM generate_series(2,20) n`)
-  const group = await api('/requests', { source: 'GROUP', phone: '1234567890' }, 201)
+  const group = await api('/requests', { source: 'GROUP', phone: '9876543210' }, 201)
   const rows = Array.from({ length: 20 }, (_, i) => ({
     farmer_id: 1,
     field_id: i + 1,
@@ -276,8 +276,19 @@ test('failure on the second breakdown notice rolls back the whole crew change', 
   expect((await api(path, { ...report, stuck_min: 0 })).affected_count).toBe(2)
 })
 
+test('farmers and calls require Indian mobile numbers with an optional +91 prefix', async () => {
+  for (const phone of ['12345', '1234567890', '987654321', '98765432101', '987654321x', '+449876543210', '919876543210']) {
+    await api('/farmers', { name: 'Test', phone, village_id: 1 }, 400)
+    await api('/requests', { source: 'CALL', phone }, 400)
+  }
+  for (const phone of ['6123456789', '+917123456789', '8123456789', '+919876543210']) {
+    await api('/farmers', { name: 'Test', phone, village_id: 1 }, 201)
+    await api('/requests', { source: 'CALL', phone }, 201)
+  }
+})
+
 test('shared phone search distinguishes farmers and a bad group row leaves no tickets', async () => {
-  const phone = '1234567890'
+  const phone = '9876543210'
   const other = await api('/farmers', { name: 'Second farmer', phone, village_id: 1 }, 201)
   const matches = await api('/farmers?q=' + phone)
   expect(matches.items).toMatchObject([{ id: 1 }, { id: other.id }])

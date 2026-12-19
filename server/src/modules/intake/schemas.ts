@@ -1,9 +1,7 @@
 import { z } from 'zod'
-import { futureTime, id, text, timestamp, zone } from '../../lib/validate.js'
+import { futureTime, id, mobile as phone, text, timestamp, zone } from '../../lib/validate.js'
 
 const label = text.min(1).max(200)
-const phone = text.refine(value => /[1-9]/.test(value), 'Enter a phone number other than all zeros.').regex(/^\+?[0-9 ()-]{5,30}$/, 'Enter a phone number.')
-  .refine((value) => value.replace(/\D/g, '').length >= 5, 'Include at least five digits.')
 export const farmerSearch = text.max(200).default('')
 export const requestState = z.enum(['OPEN', 'LINKED', 'CLOSED'])
 

@@ -180,7 +180,7 @@ test('an interrupted harvest retains acreage and can reserve a replacement after
 test('a missed call reaches a paid-in-part invoice through the reserved assignment', async () => {
   await pool.query(`UPDATE assets SET meter=120 WHERE kind='TRACTOR';
     INSERT INTO media(storage_key,mime,bytes) VALUES ('field-test','image/jpeg',100)`)
-  const call = await request('/requests', { source: 'MISSED', phone: '1234567890' })
+  const call = await request('/requests', { source: 'MISSED', phone: '9876543210' })
   const booking = await request('/requests/' + call.body.id + '/bookings', {
     rows: [
       {
@@ -520,7 +520,7 @@ test('call delivery requires a secret and deduplicates repeated provider events'
   const secret=crypto.randomUUID()
   vi.stubEnv('CALL_WEBHOOK_SECRET',secret)
   try{
-    const event={CallSid:crypto.randomUUID(),From:'1234567890',CallStatus:'no-answer'}
+    const event={CallSid:crypto.randomUUID(),From:'9876543210',CallStatus:'no-answer'}
     expect((await request('/inbox/webhook',event)).status).toBe(403)
     for(const status of [201,200]){
       const result=await fetch(url+'/inbox/webhook',{method:'POST',headers:{Authorization:'Bearer '+secret},body:new URLSearchParams(event)})
@@ -545,7 +545,7 @@ test('local village and booking insights run read-only and check saved acreage',
 test('past scheduling and due dates are rejected without blocking historical reads', async () => {
   const past = '2000-01-01T09:00:00+05:30'
   const window = {window_start_at:past,window_end_at:windowInput.window_end_at}
-  const call = await request('/requests',{source:'CALL',phone:'1234567890'})
+  const call = await request('/requests',{source:'CALL',phone:'9876543210'})
   const booking = await request('/requests/'+call.body.id+'/bookings',{
     rows:[{farmer_id:1,field_id:1,service:'DRILL',...window}],
   })

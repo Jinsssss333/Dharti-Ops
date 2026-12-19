@@ -1,3 +1,4 @@
+import { validateMobile } from './mobile.js'
 import { clusterMap, palette } from './insights.js'
 import { signaturePad } from './signature.js'
 import { saveReport } from './report.js'
@@ -417,11 +418,7 @@ function validateFields(root){
       ?'Choose today or a later date (IST).':input.name==='end'
         ?'Choose a future end time after the start (IST).':'Choose a future date and time (IST).')
   }
-  for(const phone of root.querySelectorAll('input[name="phone"]')){
-    const digits=phone.value.replace(/\D/g,'')
-    phone.setCustomValidity(phone.value && (!/^\+?[0-9 ()-]{5,30}$/.test(phone.value.trim()) ||
-      digits.length<5 || !/[1-9]/.test(digits))?'Enter a valid phone number with at least five digits.':'')
-  }
+  for(const input of root.querySelectorAll('input[name="phone"],input[name="login"]'))validateMobile(input)
   for(const input of root.querySelectorAll('[name=input_qty],[name=liters]'))input.min='0.0001'
   for(const input of root.querySelectorAll('[name=amount],[name=basis],form[data-action^="diesel:"] [name=cost]'))input.min='0.01'
 }

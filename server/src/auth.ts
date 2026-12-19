@@ -5,7 +5,7 @@ import { Router, type RequestHandler, type Response } from 'express'
 import { z } from 'zod'
 import { actor, pool, withTx, type Tx } from './lib/db.js'
 import { ApiError } from './lib/errors.js'
-import { id, queryId, text } from './lib/validate.js'
+import { id, mobile, queryId, text } from './lib/validate.js'
 
 const roles = z.enum(['OWNER','DESK_MANAGER','FIELD_OPERATOR','STORE_MECHANIC'])
 type Role = z.infer<typeof roles>
@@ -26,7 +26,12 @@ const credentials = z.strictObject({
   login: text.toLowerCase().pipe(z.union([z.email(),z.string().regex(/^\+?\d{7,15}$/)])),
   password,
 })
-const profile = z.strictObject({ ...credentials.shape, name: text.min(1).max(100) })
+// Existing staff can still sign in with their original identifier.
+const profile = z.strictObject({
+  ...credentials.shape,
+  login: text.toLowerCase().pipe(z.union([z.email(), mobile])),
+  name: text.min(1).max(100),
+})
 const access = z.strictObject({role: roles, operator_id: id.nullable().default(null)})
 const publicFields = 'id,name,login,role,operator_id,active'
 const denied = () => new ApiError(403,'FORBIDDEN','Access denied for this account.')
