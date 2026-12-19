@@ -19,6 +19,8 @@ export async function checkPhoto(tx: PoolClient, photo: number) {
 
 export const finishInput = z.strictObject({
   meter_end: decimal,
+  supervisor_note: note.optional(),
+  signature: z.string().max(64000).regex(/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]+=*$/).optional(),
   stuck_min: z.int().nonnegative().max(2147483647),
   acres: decimal,
   photo_id: id,
@@ -165,7 +167,7 @@ export async function finishJob(
     SELECT *, (meter_end=$2 AND stuck_min=$3 AND acres=$4 AND photo_id=$5
       AND CASE WHEN acceptance_note IS NULL THEN decision ELSE 'DISPUTED' END=$6
       AND (finish_variance_confirmed IS NULL OR finish_variance_confirmed=$7)
-      AND note=$8) AS identical,
+      AND note=$8 AND supervisor_note IS NOT DISTINCT FROM $9 AND signature IS NOT DISTINCT FROM $10) AS identical,
       ($2::numeric-meter_start)*60-$3::int AS minutes_left
     FROM segments WHERE id=$1 FOR UPDATE`,
     [
@@ -176,10 +178,12 @@ export async function finishJob(
       input.photo_id,
       input.decision,
       input.variance_confirmed,
-      input.note,
+      input.note,input.supervisor_note,input.signature,
     ],
   )
   const segment = result.rows[0]
+  if (Number(input.meter_end)-Number(segment.meter_start)>18 && !input.supervisor_note)
+    throw new ApiError(422,'LONG_SHIFT','A supervisor note is required for shifts longer than 18 meter hours.')
   if (segment.ended_at) {
     if (!segment.identical || job.state !== 'FINISHED')
       throw new ApiError(409, 'ALREADY_CLOSED', 'These readings are already finalized.')
@@ -203,7 +207,7 @@ export async function finishJob(
   await tx.query(
     `UPDATE segments SET ended_at=$2, meter_end=$3, stuck_min=$4, acres=$5,
     photo_id=$6, decision=$7, variance_confirmed=$8, finish_variance_confirmed=$8,
-    note=$9, acknowledged_at=$10 WHERE id=$1`,
+    note=$9, acknowledged_at=$10, supervisor_note=$11, signature=$12 WHERE id=$1`,
     [
       segmentId,
       now,
@@ -214,7 +218,7 @@ export async function finishJob(
       input.decision,
       input.variance_confirmed,
       input.note,
-      input.decision === 'ACCEPTED' ? now : null,
+      input.decision === 'ACCEPTED' ? now : null,input.supervisor_note,input.signature,
     ],
   )
   if (input.decision === 'ACCEPTED' && !input.variance_confirmed) await checkArea(tx, job.booking_id)

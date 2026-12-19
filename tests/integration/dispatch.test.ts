@@ -206,6 +206,10 @@ test('a missed call reaches a paid-in-part invoice through the reserved assignme
     })
     expect(job.status).toBe(201)
     vi.setSystemTime(new Date(assignment.end_at))
+    const excessive = await request('/segments/' + job.body.segment_id + '/finish', {
+      meter_end:'139',stuck_min:0,acres:'5',photo_id:1,decision:'ACCEPTED',note:'Confirmed'
+    })
+    expect(excessive.body.code).toBe('LONG_SHIFT')
     const finished = await request('/segments/' + job.body.segment_id + '/finish', {
       meter_end: '124',
       stuck_min: 60,
@@ -219,6 +223,12 @@ test('a missed call reaches a paid-in-part invoice through the reserved assignme
     const payment = { method: 'CASH', amount_p: 100000, payment_key: 'cash-once' }
     expect((await request(path + '/payments', payment)).status).toBe(201)
     expect((await request(path + '/payments', payment)).status).toBe(200)
+    expect((await request(path+'/payments',{...payment,method:'UPI',reference:'invalid'})).status).toBe(400)
+    const audit = (await request('/audit')).body.items
+    expect(audit.filter((a:{action:string})=>a.action==='PAYMENT_RECORDED')[0]).toMatchObject({
+      actor_role:'OWNER',new_value_json:{amount_p:100000}
+    })
+    await expect(pool.query('DELETE FROM audit_logs WHERE false')).rejects.toThrow('append-only')
     const invoice = (await request(path)).body
     expect(invoice).toMatchObject({ total_p: 300000, paid_p: 100000, due_p: 200000 })
     expect(Number(invoice.lines[0].engine_hours)).toBe(4)

@@ -123,6 +123,13 @@ accounts.get('/disputes',async (_req,res) => {
   res.json({items:(await pool.query(`SELECT s.id,s.note,s.acres,b.ticket FROM segments s JOIN assignments a ON a.id=s.assignment_id
     JOIN bookings b ON b.id=a.booking_id WHERE s.decision='DISPUTED'`)).rows})
 })
+accounts.get('/audit',async (req,res) => {
+  const before = z.string().regex(/^\d{1,18}$/).optional().parse(req.query.before)
+  const result = await pool.query(`SELECT a.*,u.name AS actor_name FROM audit_logs a
+    LEFT JOIN users u ON a.actor_user_id=u.id
+    WHERE ($1::bigint IS NULL OR a.id<$1) ORDER BY a.id DESC LIMIT 50`,[before])
+  res.json({items:result.rows})
+})
 accounts.get('/users', async (_req,res) => {
   const users = await pool.query(`SELECT ${publicFields} FROM users ORDER BY name,id`)
   const operators = await pool.query('SELECT id,name,code FROM operators ORDER BY code')

@@ -1,3 +1,4 @@
+import { signaturePad } from './signature.js'
 import { saveReport } from './report.js'
 import { locationValues, showMap } from './location.js'
 import { exportRecords } from './exports.js'
@@ -73,7 +74,7 @@ if(mechanic) pages.dispatch.splice(1,2,'Equipment availability','Read-only view 
 if(user.role==='DESK_MANAGER') pages.billing.splice(1,2,'Billing','Record payments and review disputed work.')
 const ownerOnly = content => owner ? content : ''
 const newPassword = required => field('New password (10+ characters)','password','password','','minlength="10" autocomplete="new-password" '+(required?'required':''))
-function access({items,operators}){
+function access({items,operators,audit}){
   const permissions = account=>select('Role','role',Object.entries(roleNames),account?.role)+
     '<div class="operator-link" '+(account?.operator_id?'':'hidden')+'>'+
     select('Linked operator','operator_id',operators.map(o=>[o.id,o.name+' · '+o.code]),account?.operator_id)
@@ -86,7 +87,13 @@ function access({items,operators}){
       form('account:'+a.id,'<p>'+escape(a.login)+'</p>'+permissions(a)+newPassword(false)+
         '<small>Leave blank to keep the current password. Saving signs this user out.</small>'+
         '<label><input type="checkbox" name="active" '+(a.active?'checked':'')+'>Active</label>','Save access'))).join(''),badge(items.length+' accounts'))
-  return columns(create,team)
+  const history=card('Audit history',list(audit,a=>fold(escape(time(a.created_at)+' · '+a.action.replaceAll('_',' ')),
+    row(a.actor_name||'Account '+a.actor_user_id,a.actor_role+' · '+a.entity_type+' #'+a.entity_id)+
+    (a.reason?'<p>'+escape(a.reason)+'</p>':'')+
+    '<pre>'+escape(JSON.stringify({before:a.old_value_json,after:a.new_value_json},null,2))+'</pre>'),'No recorded changes')+
+    (params.has('before')?link('access','Latest'):'')+
+    (audit.length===50?link('access','Older entries','?before='+audit.at(-1).id):''))
+  return columns(create,team)+history
 }
 function accountDialog(){
   const dialog=document.createElement('dialog')
@@ -219,6 +226,8 @@ function jobs({board,jobs}){
     form('finish:'+j.segment_id,fields(decimal('Closing meter','meter_end')+field('Excluded minutes','stuck_min','number',0,'required min="0"'))+
       decimal('Completed acres','acres',Number(j.remaining_acres))+field('Field photo · JPEG or PNG, up to 5 MiB','photo','file','','accept="image/jpeg,image/png"')+
       select('Farmer review','decision',[['ACCEPTED','Confirm work'],['DISPUTED','Dispute and hold billing']])+
+      field('Supervisor note for shifts over 18 hours','supervisor_note','text','','')+
+      fold('Farmer signature (optional)','<canvas width="640" height="200" aria-label="Farmer signature pad"></canvas>'+button('Clear signature','clear'))+
       field('Farmer note','note')+check('Confirm difference from estimated area','variance')+
       field('Breakdown issue (only for an interruption)','issue','text','',''),'Submit work or breakdown'),
       'Start a confirmed assignment to enter readings.')
@@ -268,7 +277,7 @@ function billing({report,invoices,dues,invoice,stock}){
 async function load(key,query,date){
   const items=async path=>(await api(path)).items
   const board=()=>api('dispatch?day='+encodeURIComponent(date))
-  if(key==='access')return api('users')
+  if(key==='access') return {...await api('users'),audit:await items('audit'+(query.has('before')?'?before='+encodeURIComponent(query.get('before')):''))}
   if(key==='desk'){
     const [requests,farmers,villages]=await Promise.all(['requests','farmers','villages'].map(items))
     return {requests,farmers,villages}
@@ -311,6 +320,7 @@ async function render(message=''){
     if(current!==version)return
     data=result
     main.innerHTML={desk,dispatch,jobs,store,billing,access}[page](data)
+    main.querySelectorAll('canvas').forEach(signaturePad)
     if(page==='desk'){
       plots()
       agreement()
@@ -507,6 +517,9 @@ async function submit(formNode){
       return 'Diesel recorded.'
     case 'finish':{
       const {issue,photo,variance,...work}=values
+      if(!work.supervisor_note.trim())delete work.supervisor_note
+      const pad=formNode.querySelector('canvas')
+      if(pad.dataset.signed)work.signature=pad.toDataURL()
       const breakdown=issue.trim()
       if(photo.size>5*1024*1024)throw Error('Choose a photo smaller than 5 MiB.')
       if(!photo.size&&!breakdown)throw Error('Attach a photo before finishing.')

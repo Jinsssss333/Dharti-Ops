@@ -41,6 +41,8 @@ export function breakdownRouter({ withTx, now, lockCalendar }: FieldDependencies
       }
       if (current.state !== 'ACTIVE')
         throw new ApiError(409, 'INACTIVE', 'Report faults on an active job.')
+      if (Number(input.meter_end)-Number(current.meter_start)>18 && !input.supervisor_note)
+        throw new ApiError(422,'LONG_SHIFT','A supervisor note is required for shifts longer than 18 meter hours.')
       if (Number(current.billable_minutes) < 0)
         throw new ApiError(422, 'INVALID_METER', 'Check the readings and downtime.')
       const productive =
@@ -75,7 +77,7 @@ export function breakdownRouter({ withTx, now, lockCalendar }: FieldDependencies
       if (!changed.rowCount) throw new ApiError(409, 'METER_CHANGED', 'Refresh the meter reading.')
       await tx.query(
         `UPDATE segments SET ended_at=$2,meter_end=$3,stuck_min=$4,acres=$5,photo_id=$6,
-    decision=$7,note=$8,acknowledged_at=$9,breakdown_input=$10 WHERE id=$1`,
+    decision=$7,note=$8,acknowledged_at=$9,breakdown_input=$10,supervisor_note=$11,signature=$12 WHERE id=$1`,
         [
           segmentId,
           at,
@@ -86,7 +88,7 @@ export function breakdownRouter({ withTx, now, lockCalendar }: FieldDependencies
           input.decision,
           input.note,
           input.decision === 'ACCEPTED' ? at : null,
-          input,
+          input,input.supervisor_note,input.signature,
         ],
       )
       const repair = (

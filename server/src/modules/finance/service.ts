@@ -8,7 +8,7 @@ export const payment = z.discriminatedUnion('method', [
     method: z.literal('UPI'),
     amount_p: amount,
     payment_key: entryKey,
-    reference: z.string().trim().min(1).max(120),
+    reference: z.string().regex(/^\d{12}$/, 'Enter the 12-digit UPI reference.'),
   }),
 ])
 
