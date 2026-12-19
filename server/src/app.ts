@@ -1,3 +1,4 @@
+import { accessApi } from './access.js'
 import { insights } from './modules/insights.js'
 import { incoming } from './modules/intake/calls.js'
 import cookieParser from 'cookie-parser'
@@ -44,7 +45,7 @@ export function createApp() {
     res.status(ready ? 200 : 503).json({ ok: ready, db: true, now: now().toISOString(), mode: 'live' })
   })
 
-  api.use(incoming, cookieParser(), publicAuth, requireAuth, authorize, accounts)
+  api.use(incoming, cookieParser(), publicAuth, requireAuth, authorize, accounts, accessApi)
   api.use(insights, intakeRouter)
   api.use(dispatchRouter)
   api.use(fieldApi({ withTx, now, lockCalendar, lockCrew, uploadDir: process.env.UPLOAD_DIR || 'uploads' }))
