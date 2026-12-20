@@ -1,10 +1,27 @@
-# Dharti Ops backend
+# Dharti Ops
 
-Dharti Ops manages farm equipment bookings from the first call through crew dispatch, field work, invoicing and payment. The Express API also tracks tool rentals, repairs, parts, instalments and claims. See the [API contracts](docs/04-contracts.md) for the original workflow and [staff access and upgrades](docs/staff-access.md) for authentication and new routes.
+Dharti Ops helps farm machinery rental teams coordinate work across villages. Staff take a farmer’s request, reserve equipment and an operator, record work in the field, and track the invoice until it is paid.
+
+The app uses a static HTML, CSS and JavaScript frontend, a Node.js 24 and Express API written in TypeScript, and PostgreSQL. One server serves the website and API.
+
+## Using the app
+
+After starting the server, open [Dharti Ops](http://127.0.0.1:5000/). Visitors see the public [About page](http://127.0.0.1:5000/about). **Staff sign in** opens the [login page](http://127.0.0.1:5000/login). Signed-in staff go directly to their dashboard. Farmers contact the desk to book equipment.
+
+| Workspace | What staff can do |
+| --- | --- |
+| Desk & Booking | Log calls, find farmers and fields, queue tickets and review recent requests. |
+| Dispatch Board | Check availability, match crews, confirm time slots and reschedule work after rain. |
+| Field Operator | Start assigned jobs, record meter readings and diesel, attach photos and capture farmer approval or disputes. |
+| Store & Mechanic | Register equipment, issue tools, inspect returns, manage parts and record repairs. |
+| Billing & Owner | Record cash and UPI payments, track Mandi Khata balances and review machine earnings. |
+| Team & access | Create staff accounts, link field operators to logins and review access requests. |
+
+The owner, desk manager, field operator and store mechanic roles determine which workspaces and actions are available. See [staff access](docs/staff-access.md) and the [API contracts](docs/04-contracts.md).
 
 The [problem statement checklist](docs/PROBLEM-STATEMENT-CHECKLIST.md) maps the five-page rental brief to working screens, tested scenarios, configuration and open items.
 
-## Start in Ubuntu WSL
+## First installation in Ubuntu WSL
 
 Use Node.js 24 and PostgreSQL. The example configuration uses the local WSL socket. For TCP, set `DATABASE_URL` and `TEST_DATABASE_URL` after copying the environment file and before migrating. On a new installation, create an empty application database and a separate test database. Run these commands from the repository root.
 
@@ -13,20 +30,28 @@ nvm use
 pg_isready
 createdb dharti_ops
 createdb dharti_test
-cp .env.example .env
+cp -n .env.example .env
+# Check the database settings in .env before continuing.
 npm ci
 npm run db:migrate
 npm run build
 npm start
 ```
 
-For an existing installation, keep your credentials and point the application at an empty database or a database containing your own records. Remove the old `DEMO_MODE` and `DEMO_START` settings. Changing databases preserves the old records separately.
+## Running an existing checkout
+
+Keep your existing `.env` and databases. Run `npm ci` if the lockfile changed. Remove any legacy `DEMO_MODE` and `DEMO_START` settings. From the repository root, start the development server with automatic restarts.
+
+```sh
+nvm use
+pg_isready
+npm run db:migrate
+npm run dev
+```
 
 Use `GET /api/health` at `http://127.0.0.1:5000` to check the running server and PostgreSQL. If it returns HTTP 503 with `db: true`, the server can reach PostgreSQL but a required table, view or column is missing. Check the configured database and run `npm run db:migrate`. Migrations run in filename order and record successful applications. They create tables without populating business records.
 
-Upgrading an existing installation requires `npm run db:migrate` before restarting. Migration 006 preserves the original area confirmation for finish retries. Migration 007 adds optional village districts and map pins.
-
-The API uses the system clock and returns timestamps with UTC offsets.
+The API uses the system clock and returns timestamps with UTC offsets. The booking and dispatch screens use India Standard Time (IST).
 
 ## First sign-in
 
@@ -35,6 +60,13 @@ Open [local sign-in](http://127.0.0.1:5000/login) from the host computer. Create
 The browser handles the session cookie and the `X-Dharti: 1` write header. See [staff access and upgrades](docs/staff-access.md) before using an API client.
 
 ## Entering the first booking
+
+1. In **Desk & Booking**, search for the farmer by name or phone. Verify the village if several farmers share a number. Add missing records under **Village & farmer setup**.
+2. Start a manual ticket or convert an open call. Selecting a farmer with one saved field automatically uses that field. If several fields are saved, choose the correct one. If none are saved, use **Add field**.
+3. Choose the service and requested time window, check the acreage and rate, then select **Queue ticket**.
+4. Open **Dispatch Board** to review and confirm the proposed machine, operator and slot. A queued ticket is still awaiting a reservation.
+
+### Booking API reference
 
 | Action | API | Required information |
 |---|---|---|
@@ -54,6 +86,8 @@ If the booking response is lost, use `GET /api/requests?id={request_id}` and ins
 ## Dispatch and recovery
 
 Register the fleet and operators with `POST /api/assets` and `POST /api/operators`. Configure travel times and review availability using the [dispatch guide](server/src/modules/dispatch/README.md).
+
+**Optional scenario setup for a disposable database only.** The fleet command writes numbered equipment and operator records to the configured application database. Skip this step when working with real records.
 
 For the fleet specified in the brief, run `npm run db:fleet -- SAN` after migration, replacing SAN with the home zone. Use `npm run db:fleet -- SAN --rain-rush` **on first import** for the two-operators-away scenario. The command fills missing quantities up to 8 tractors, 5 drills, 2 combines, 2 straw reapers and 10 operators. It preserves existing rows, including availability. Repeating it does not change an existing schedule or toggle a previously imported roster.
 
