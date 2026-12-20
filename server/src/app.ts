@@ -49,6 +49,13 @@ export function createApp() {
   api.use(dispatchRouter)
   api.use(fieldApi({ withTx, now, lockCalendar, lockCrew, uploadDir: process.env.UPLOAD_DIR || 'uploads' }))
   app.use('/api', api)
+  // Choose the landing page only. Protected API calls still verify the session.
+  app.get('/', cookieParser(), (req,res,next) => {
+    res.set('Cache-Control','no-store')
+    if (req.cookies.dharti) return next()
+    res.redirect('/about')
+  })
+  app.get('/about', (_req,res) => res.sendFile('about.html',{root:'client'}))
   app.get('/login', (_req,res) => res.sendFile('login.html',{root:'client'}))
   app.use(express.static('client'))
   app.use((_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Route not found.')))

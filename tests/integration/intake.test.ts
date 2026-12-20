@@ -31,6 +31,17 @@ async function request(path: string, body?: unknown, method = 'POST') {
   return { status: response.status, body: await response.json() }
 }
 
+test('visitors start on About and signed-in staff keep the dashboard at the root', async () => {
+  const root = new URL('/', baseUrl).href
+  const visitor = await fetch(root)
+  expect(visitor.url).toBe(root + 'about')
+  expect(await visitor.text()).toContain('href="/login"')
+  const staff = await authenticated(root)
+  expect(staff.url).toBe(root)
+  expect(await staff.text()).toContain('src="/app.js"')
+  expect((await fetch(baseUrl + '/farmers')).status).toBe(401)
+})
+
 test('the health endpoint checks PostgreSQL and uses the system clock', async () => {
   const before = Date.now()
   const health = await request('/health')
