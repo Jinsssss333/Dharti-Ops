@@ -1,0 +1,46 @@
+[data-section=rentals]{gap:8px;padding-top:10px;padding-bottom:8px}
+[data-section=rentals] [data-action=zones],.map-key button{
+  font-size:13px;padding:6px 4px;border-color:transparent;background:transparent}
+[data-section=rentals] [data-action=zones]:hover,.map-key button:hover{text-decoration:underline}
+.rental-surface{position:relative;isolation:isolate;min-height:254px;aspect-ratio:400/270;max-height:310px;width:100%;
+  border-radius:9px;background:#ebefda url('/assets/indore-zones.svg') center / 100% 100% no-repeat;
+  border:1px solid #d7e1c9;color:#485043}
+.rental-point,.city-name,.map-north,.sample-label,.pin-tip{position:absolute}
+.rental-point,.city-name{font-weight:650;font-size:12px;line-height:1.25;text-shadow:0 1px 1px white,0 -1px 1px white,1px 0 1px white,-1px 0 1px white}
+.rental-point{width:0;height:0}
+.rental-point>span{position:absolute;top:4px;transform:translateX(-50%);white-space:nowrap}
+.rental-point:not(:has(button))::before{content:'';position:absolute;inset:-5px auto auto -4px;
+  width:6px;height:6px;border:1px solid white;background:#787c71;border-radius:50%}
+.city-name{left:75%;top:55%;transform:translate(-50%,-50%);font:700 15px Archivo,system-ui}
+.map-north{display:grid;justify-items:center;top:11px;right:12px;font-size:11px;font-weight:750}
+.map-north::before{content:'';width:12px;height:15px;background:#395a43;clip-path:polygon(50% 0,100% 100%,50% 75%,0 100%)}
+.sample-label{top:8px;left:8px;background:#fff9ec;color:#754116;border:1px solid #dcb988;border-radius:5px;
+  padding:4px 8px;font-size:12px;font-weight:650;line-height:1.2}
+.rental-pin,.rental-pin:hover{position:absolute;bottom:0;left:-22px;background:none;border:0;
+  width:44px;height:44px;max-width:none;padding:0 0 7px;color:white;font-size:14px}
+.rental-pin::before{content:'';position:absolute;z-index:-1;top:1px;left:4px;background:var(--green);width:32px;height:32px;
+  transform:rotate(-45deg);border:2px solid white;border-radius:50% 50% 50% 6px;box-shadow:-2px 3px 6px #14332035}
+.rental-pin.reserved::before,.map-key span+span::before{background:#984500}
+.rental-pin:is(:hover,:focus-visible)::before{box-shadow:0 0 0 3px #16422342,-2px 4px 5px #14332033}
+.pin-tip{z-index:1;background:#172e20;color:white;border-radius:8px;font-size:14px;width:max-content;max-width:calc(100% - 12px);
+  box-shadow:0 4px 14px #16382633;padding:10px 13px;pointer-events:none;overflow-wrap:anywhere;max-height:94%;overflow:hidden}
+.pin-tip small{color:#edf4e9;margin-top:1px;font-size:13px}
+.pin-tip>div+div{padding-top:6px}
+.map-key{display:flex;align-items:center;column-gap:12px;flex-wrap:wrap;min-height:40px;font-size:12px;color:var(--muted)}
+.map-key span{display:inline-flex;align-items:center;gap:5px}
+.map-key span::before{background:var(--green);border-radius:50%;height:9px;width:9px;content:''}
+.map-key small{font-size:12px;margin:0}
+.map-key>:last-child{margin-left:auto}
+.zone-summary{width:min(780px,95vw)}
+.zone-summary #map{display:grid;gap:12px;margin-top:12px}
+.zone-summary>section,.rental-details>section{position:sticky;top:-24px;background:white;z-index:1}
+.rental-contact{border-top:1px solid var(--line);padding-top:16px;margin-top:16px}
+.rental-contact .actions{margin-top:14px}
+.rental-contact svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.rental-contact button:disabled{cursor:default}
+.sample-message{font-weight:600;color:var(--secondary)}
+@media(max-width:370px){
+  [data-section=rentals]{padding-inline:9px}
+  [data-section=rentals]>section{gap:4px}
+  .map-key{column-gap:6px}
+}

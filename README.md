@@ -2,6 +2,8 @@
 
 Dharti Ops manages farm equipment bookings from the first call through crew dispatch, field work, invoicing and payment. The Express API also tracks tool rentals, repairs, parts, instalments and claims. See the [API contracts](docs/04-contracts.md) for the original workflow and [staff access and upgrades](docs/staff-access.md) for authentication and new routes.
 
+The [problem statement checklist](docs/PROBLEM-STATEMENT-CHECKLIST.md) maps the five-page rental brief to working screens, tested scenarios, configuration and open items.
+
 ## Start in Ubuntu WSL
 
 Use Node.js 24 and PostgreSQL. The example configuration uses the local WSL socket. For TCP, set `DATABASE_URL` and `TEST_DATABASE_URL` after copying the environment file and before migrating. On a new installation, create an empty application database and a separate test database. Run these commands from the repository root.
@@ -52,6 +54,10 @@ If the booking response is lost, use `GET /api/requests?id={request_id}` and ins
 ## Dispatch and recovery
 
 Register the fleet and operators with `POST /api/assets` and `POST /api/operators`. Configure travel times and review availability using the [dispatch guide](server/src/modules/dispatch/README.md).
+
+For the fleet specified in the brief, run `npm run db:fleet -- SAN` after migration, replacing SAN with the home zone. Use `npm run db:fleet -- SAN --rain-rush` **on first import** for the two-operators-away scenario. The command fills missing quantities up to 8 tractors, 5 drills, 2 combines, 2 straw reapers and 10 operators. It preserves existing rows, including availability. Repeating it does not change an existing schedule or toggle a previously imported roster.
+
+New operators have numbered names and zero wages. Before starting work, update names, wages and availability under Dispatch → View equipment and operators. These records do not create logins. Imported equipment starts at meter zero without service targets. Verify the actual opening readings before use. Register rotavators, pumps and sprayers separately in Store. The brief gives no quantity for them.
 
 1. Check the queue with `GET /api/dispatch?day=YYYY-MM-DD` for the India date.
 2. Send `booking_ids`, `minutes` and `earliest_at` to `POST /api/dispatch/preview`.

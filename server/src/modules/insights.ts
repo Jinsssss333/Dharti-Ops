@@ -3,12 +3,45 @@ import { z } from 'zod'
 import { now } from '../lib/clock.js'
 import { pool, withTx } from '../lib/db.js'
 import { ApiError } from '../lib/errors.js'
-import { text } from '../lib/validate.js'
+import { text, zone } from '../lib/validate.js'
 import { calendar } from './dispatch/repo.js'
 import { localDay, plan } from './dispatch/planner.js'
 
 export const insights = Router()
 const prompt = z.strictObject({text:text.min(1).max(2000)})
+
+// A map pin represents an allocation, never a queued request or an idle asset.
+// Opening a zone repeats the access check before returning its contact details.
+insights.get('/rental-map', async (req,res)=>{
+  const filter = z.strictObject({zone:zone.optional(),day:z.iso.date().optional()}).parse(req.query)
+  const owner = req.user.role==='OWNER'
+  if (!owner && (req.user.role!=='FIELD_OPERATOR' || !req.user.operator_id))
+    throw new ApiError(403,'FORBIDDEN','A linked operator or owner account is required.')
+  const result = await pool.query(`
+    WITH allocated AS (
+      SELECT b.farmer_id,fd.village_id,a.state,asset.id
+      FROM assignments a JOIN bookings b ON b.id=a.booking_id JOIN fields fd ON fd.id=b.field_id
+      CROSS JOIN LATERAL unnest(ARRAY[a.power_id,a.implement_id]) AS asset(id)
+      WHERE ($1::boolean OR a.operator_id=$2)
+        AND (a.state='ACTIVE' OR (a.state='RESERVED' AND a.end_at>$3))
+        AND ($4::date IS NULL OR (a.start_at AT TIME ZONE 'Asia/Kolkata')::date=$4)
+      UNION ALL
+      SELECT r.farmer_id,f.village_id,r.state,r.tool_id
+      FROM rentals r JOIN farmers f ON f.id=r.farmer_id
+      WHERE $1 AND r.state='OUT'
+    )
+    SELECT v.zone,v.name AS village,f.name AS farmer,
+      array_agg(DISTINCT m.code ORDER BY m.code) AS machines,
+      array_agg(DISTINCT a.state ORDER BY a.state) AS states,
+      CASE WHEN $5::text IS NOT NULL THEN f.phone END AS phone,
+      v.latitude,v.longitude,v.district
+    FROM allocated a JOIN villages v ON v.id=a.village_id
+      JOIN farmers f ON f.id=a.farmer_id JOIN assets m ON m.id=a.id
+    WHERE ($5 IS NULL OR v.zone=$5)
+    GROUP BY v.id,f.id ORDER BY v.name,f.name,f.id`,
+    [owner,req.user.operator_id,now(),filter.day,filter.zone])
+  res.json({items:result.rows})
+})
 
 insights.get('/map', async (_req,res)=>{
   const result = await withTx(async tx=>{

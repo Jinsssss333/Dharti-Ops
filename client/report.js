@@ -1,5 +1,17 @@
 import { saveFile } from './exports.js'
 
+export function lineDetail(line,money){
+  const unit={HOUR:'h',ACRE:'ac',DAY:'day'}[line.unit]
+  const units=unit==='day' && Number(line.qty)!==1?'days':unit
+  const quantity=Number(line.qty).toLocaleString('en-IN',{maximumFractionDigits:8})
+  return line.asset_code+' · '+quantity+' '+units+' × '+money(line.rate_p)
+}
+
+export function machineUsage(machine){
+  if(machine.utilization_pct==null)return ''
+  return ' · '+Number(machine.worked_hours)+' h · '+Number(machine.utilization_pct)+'% used'
+}
+
 // Draw with the browser's fonts so village and farmer names can use local scripts.
 function drawPages(title, subtitle, rows) {
   const canvas = document.createElement('canvas')
@@ -27,11 +39,14 @@ function drawPages(title, subtitle, rows) {
   }
   startPage()
   for (const [label, value] of rows) {
-    const lines = ['']
-    for (const word of String(label).split(/\s+/)) {
-      const line = (lines.at(-1) + ' ' + word).trim()
-      if (lines.at(-1) && ctx.measureText(line).width > 675) lines.push(word)
-      else lines[lines.length - 1] = line
+    const lines = []
+    for (const paragraph of String(label).split('\n')) {
+      lines.push('')
+      for (const word of paragraph.split(/\s+/)) {
+        const line = (lines.at(-1) + ' ' + word).trim()
+        if (lines.at(-1) && ctx.measureText(line).width > 675) lines.push(word)
+        else lines[lines.length - 1] = line
+      }
     }
     if (y + lines.length * 40 + 35 > 1540) {
       finishPage()
@@ -95,7 +110,7 @@ export function saveReport(kind, {invoice, report}, money, time) {
   if (kind === 'receipt') {
     const rows = [
       ['Farmer', invoice.farmer],
-      ...invoice.lines.map(line => [line.label + ' · ' + line.asset_code, money(line.amount_p)]),
+      ...invoice.lines.map(line => [line.label + ' · ' + lineDetail(line,money), money(line.amount_p)]),
       ...invoice.lines.filter(l=>l.segment_id).map(l=>[Number(l.engine_hours)+' meter h, '+Number(l.acres)+' acres',l.stuck_min+' min excluded']),
       ['GST',invoice.tax_p?money(invoice.tax_p):money(0)+' (Exempt)'],
       ['Total', money(invoice.total_p)],
@@ -112,6 +127,11 @@ export function saveReport(kind, {invoice, report}, money, time) {
     ['Outstanding', money(report.outstanding_p)], ['Revenue less diesel and repairs', money(net)],
     ['Village balances at period end', ''],
     ...report.by_village.map(v => [v.name, money(v.due_p)]),
+    ['Machine performance', 'After direct costs'],
+    ...report.by_machine.map(m=>[
+      m.code+machineUsage(m)+'\nBilled '+money(m.revenue_p)+' · Diesel '+money(m.diesel_p)+' · Repairs '+money(m.repair_p),
+      money(m.revenue_less_diesel_repairs_p)
+    ]),
   ]
   saveFile(pdfFile(drawPages('Owner report', report.from + ' to ' + report.to + ' (IST)', rows)), 'report-' + report.from + '-' + report.to + '.pdf')
 }

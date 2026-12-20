@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { actor, pool, withTx, type Tx } from './lib/db.js'
 import { ApiError } from './lib/errors.js'
 import { id, mobile, queryId, text } from './lib/validate.js'
+import { decideRequest, inbox } from './modules/inbox.js'
 
 const roles = z.enum(['OWNER','DESK_MANAGER','FIELD_OPERATOR','STORE_MECHANIC'])
 type Role = z.infer<typeof roles>
@@ -106,6 +107,7 @@ publicAuth.post(['/auth/setup','/auth/login'], async (req,res) => {
 })
 
 export const accounts = Router()
+accounts.use(inbox)
 accounts.get('/auth/me',(req,res) => { res.json(req.user) })
 accounts.post('/auth/logout',async (req,res) => {
   await pool.query('DELETE FROM sessions WHERE id=$1',[req.sessionId])
@@ -153,12 +155,19 @@ accounts.post('/users',async (req,res) => {
 accounts.patch('/users/:id',async (req,res) => {
   const target = queryId.parse(req.params.id)
   if (target===req.user.id) throw new ApiError(409,'SELF_EDIT','Another owner must edit your access.')
-  const input = access.partial().extend({active:z.boolean().optional(),password:password.optional()}).parse(req.body)
+  const input = access.partial().extend({active:z.boolean().optional(),password:password.optional(),request_id:id.optional()}).parse(req.body)
   const saved = await withTx(async tx => {
     await tx.query('SELECT pg_advisory_xact_lock(42002)')
-    const current = (await tx.query('SELECT role,operator_id FROM users WHERE id=$1 FOR UPDATE',[target])).rows[0]
+    const current = (await tx.query('SELECT role,operator_id,active FROM users WHERE id=$1 FOR UPDATE',[target])).rows[0]
     if (!current) throw new ApiError(404,'USER','Account not found.')
     const role = input.role ?? current.role
+    if(input.request_id){
+      // Check for a completed decision first, even if both reviewers chose the
+      // same role. Any later validation error rolls this update back.
+      await decideRequest(tx,input.request_id,target,req.user.id,role)
+      if(!current.active || input.active===false || role===current.role)
+        throw new ApiError(422,'ROLE_CHANGE','Choose a different role for an active account to approve access.')
+    }
     const operator = role === 'FIELD_OPERATOR' ? input.operator_id ?? current.operator_id : null
     if (role === 'FIELD_OPERATOR' && !operator) throw new ApiError(422,'OPERATOR','Choose an operator.')
     const result = await tx.query(`UPDATE users SET role=$2,operator_id=$3,active=coalesce($4,active),
@@ -180,7 +189,7 @@ const grants: Record<Exclude<Role,'OWNER'>,RegExp[]> = {
     /^PUT \/villages\/\d+\/location$/,
     /^PATCH \/invoices\/\d+\/due$/,
   ],
-  FIELD_OPERATOR: [/^GET \/(jobs|media\/\d+)$/, /^POST \/(assignments\/\d+\/start|media|segments\/\d+\/(diesel|finish|breakdown))$/],
+  FIELD_OPERATOR: [/^GET \/(jobs|rental-map|media\/\d+)$/, /^POST \/(assignments\/\d+\/start|media|segments\/\d+\/(diesel|finish|breakdown))$/],
   STORE_MECHANIC: [
     /^GET \/(store|borrowers|dispatch|tools\/\d+\/qr)$/,
     /^POST \/(rentals|rentals\/\d+\/return|repairs|repairs\/\d+\/resolve|parts)$/,
@@ -191,7 +200,7 @@ export const authorize: RequestHandler = (req,res,next) => {
   const role = req.user.role
   const path = req.path.toLowerCase().replace(/\/$/,'')
   const route = req.method+' '+path
-  if (role !== 'OWNER' && !['GET /auth/me','POST /auth/logout','PATCH /auth/password'].includes(route)
+  if (role !== 'OWNER' && !['GET /auth/me','POST /auth/logout','PATCH /auth/password','GET /inbox','POST /access-requests'].includes(route)
     && !grants[role].some(rule => rule.test(route))) throw denied()
   if (path.startsWith('/dispatch/') && req.body && (req.body.override_actor || req.body.override_reason)) {
     if (role !== 'OWNER') throw denied()

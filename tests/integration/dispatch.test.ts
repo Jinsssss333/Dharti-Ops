@@ -56,6 +56,25 @@ async function proposal(options: object = input) {
   return { ...options, proposals, preview_token }
 }
 
+test('the rental map shows current allocations at the field village and checks contacts again on click', async () => {
+  expect((await request('/rental-map')).body.items).toEqual([])
+  await pool.query(`
+    INSERT INTO villages(name,zone,latitude,longitude) VALUES ('East','DEP',22.8,75.8);
+    UPDATE fields SET village_id=2;
+    UPDATE farmers SET phone='9876543210';`)
+  const preview=await proposal()
+  expect((await request('/dispatch/confirm',preview)).status).toBe(201)
+  expect((await request('/rental-map')).body.items).toMatchObject([
+    {village:'East',zone:'DEP',farmer:'Farmer',machines:['RV','TR'],states:['RESERVED'],phone:null},
+  ])
+  expect((await request('/rental-map?zone=SAN')).body.items).toEqual([])
+  expect((await request('/rental-map?zone=DEP')).body.items[0]).toMatchObject({
+    phone:'9876543210',latitude:22.8,longitude:75.8,
+  })
+  await pool.query("UPDATE assignments SET state='RELEASED'")
+  expect((await request('/rental-map?zone=DEP')).body.items).toEqual([])
+})
+
 test('two desks competing for one crew commit exactly one assignment and notice', async () => {
   const a = await proposal()
   expect(a.proposals[0]).toMatchObject({
@@ -282,6 +301,7 @@ test('tool returns keep damage outside hire revenue and block reuse until repair
     }
     const rental = await request('/rentals', issue)
     expect(rental.status).toBe(201)
+    expect((await request('/rental-map')).body.items).toMatchObject([{machines:['SP'],states:['OUT']}])
     expect((await request('/rentals', issue)).status).toBe(409)
     vi.setSystemTime(new Date('2090-01-06T06:00:00+05:30'))
     expect((await request('/store')).body.rentals[0].days_overdue).toBe(3)
@@ -292,6 +312,7 @@ test('tool returns keep damage outside hire revenue and block reuse until repair
     expect(excessive.body.fields.damage_p).toBe('Damage deduction cannot exceed the ₹1,000 deposit.')
     expect((await request('/store')).body.rentals).toHaveLength(1)
     const settlement = await request(path, inspection)
+    expect((await request('/rental-map')).body.items).toEqual([])
     expect(settlement.body).toMatchObject({
       late_days: 3,
       late_fee_p: 90000,
@@ -475,6 +496,11 @@ test('role grants, operator scope and revocation apply even to direct API reques
       body:JSON.stringify(body)
     })
     for (const path of ['/users','/reports/owner','/audit']) expect((await asStaff(path)).status).toBe(403)
+    expect((await fetch(url+'/users/'+account.body.id,{method:'PATCH',headers:{cookie,'X-Dharti':'1','Content-Type':'application/json'},
+      body:JSON.stringify({role:'OWNER'})})).status).toBe(403)
+    if(role!=='FIELD_OPERATOR')expect((await asStaff('/rental-map?zone=SAN')).status).toBe(403)
+    expect((await fetch(url+'/operators/1',{method:'PATCH',headers:{cookie,'X-Dharti':'1','Content-Type':'application/json'},
+      body:JSON.stringify({name:'Operator',available:false,home_zone:'SAN',wage_hour_p:1000})})).status).toBe(403)
     if (role==='FIELD_OPERATOR') {
       await pool.query(`
         INSERT INTO operators(name,code,wage_hour_p,home_zone) VALUES ('Other driver','OP2',10000,'SAN');
@@ -483,6 +509,8 @@ test('role grants, operator scope and revocation apply even to direct API reques
         INSERT INTO segments(assignment_id,started_at,meter_start) VALUES (1,now(),0);
         INSERT INTO media(storage_key,mime,bytes,uploaded_by) VALUES ('private','image/png',10,1);`)
       expect((await (await asStaff('/jobs?day='+day)).json()).items).toEqual([])
+      expect(await (await asStaff('/rental-map?zone=SAN')).json()).toEqual({items:[]})
+      expect((await asStaff('/rental-map?operator_id=2')).status).toBe(400)
       expect((await asStaff('/assignments/1/start',{meter_start:'0'})).status).toBe(403)
       expect((await asStaff('/segments/1/diesel',{liters:'1',cost_p:100,entry_key:'cross-job'})).status).toBe(403)
       const work={meter_end:'2',stuck_min:0,acres:'1',decision:'ACCEPTED',note:'Check',photo_id:1}
@@ -492,12 +520,18 @@ test('role grants, operator scope and revocation apply even to direct API reques
       expect((await asStaff('/jobs?day='+day+'&operator_id=2')).status).toBe(403)
       expect((await asStaff('/invoices')).status).toBe(403)
       expect((await asStaff('/dispatch?day='+day)).status).toBe(403)
+      await pool.query('UPDATE assignments SET operator_id=1')
+      expect((await (await asStaff('/rental-map?zone=SAN&day='+day)).json()).items)
+        .toMatchObject([{farmer:'Farmer',phone:'123',states:['ACTIVE']}])
+      expect(await (await asStaff('/rental-map?zone=SAN&day=2090-01-03')).json()).toEqual({items:[]})
     } else if (role==='STORE_MECHANIC') {
       expect(await (await asStaff('/dispatch?day='+day)).json()).not.toHaveProperty('queue')
       expect((await asStaff('/dispatch/preview',input)).status).toBe(403)
       expect((await asStaff('/store')).status).toBe(200)
     } else {
       expect((await asStaff('/requests')).status).toBe(200)
+      const board=await (await asStaff('/dispatch?day='+day)).json()
+      expect(board.operators[0]).not.toHaveProperty('wage_hour_p')
       expect((await asStaff('/dispatch/preview',{...input,override_reason:'Farmer emergency'})).status).toBe(403)
       expect((await asStaff('/auth/logout',{})).status).toBe(200)
     }
@@ -555,4 +589,107 @@ test('past scheduling and due dates are rejected without blocking historical rea
   expect((await request('/emis',{asset_id:1,due_on:'2000-01-01',amount_p:100})).status).toBe(400)
   expect((await request('/farmers',{name:'Test',phone:'0000000000',village_id:1})).status).toBe(400)
   expect((await request('/dispatch?day=2000-01-01')).status).toBe(200)
+})
+
+test('PDF fleet setup fills gaps once without changing existing stock or scheduling reapers', async () => {
+  const { registerFleet } = await import('../../database/fleet.js')
+  await pool.query("UPDATE assets SET condition='BROKEN',meter=126 WHERE code='TR'")
+  const added = await withTx(tx => registerFleet(tx,'SAN'))
+  expect(added).toHaveLength(25)
+  const board = (await request('/dispatch?day='+day)).body
+  expect(board.free_counts).toMatchObject({TRACTOR:7,DRILL:5,COMBINE:2,operators:10,ROTAVATOR:1})
+  expect(board.reapers).toHaveLength(2)
+  expect(board.assets.find((a:{code:string})=>a.code==='TR')).toMatchObject({meter:'126.0000',condition:'BROKEN'})
+  expect(await withTx(tx => registerFleet(tx,'SAN',true))).toEqual([])
+  expect((await request('/dispatch?day='+day)).body.free_counts.operators).toBe(10)
+})
+
+test('rain roster preserves existing operator names and counts them toward the available eight', async () => {
+  const { registerFleet } = await import('../../database/fleet.js')
+  const existing = (await pool.query('SELECT * FROM operators WHERE id=1')).rows[0]
+  await withTx(tx=>registerFleet(tx,'SAN',true))
+  expect((await pool.query('SELECT * FROM operators WHERE id=1')).rows[0]).toEqual(existing)
+  expect((await request('/dispatch?day='+day)).body.free_counts.operators).toBe(8)
+})
+
+test('rain roster starts with eight available operators and protects assigned operators', async () => {
+  const { registerFleet } = await import('../../database/fleet.js')
+  await pool.query('DELETE FROM operators')
+  await withTx(tx=>registerFleet(tx,'SAN',true))
+  const roster=async ()=>(await request('/dispatch?day='+day)).body
+  const before=await roster()
+  expect(before.operators).toHaveLength(10)
+  expect(before.free_counts.operators).toBe(8)
+  const profile={name:'Driver',wage_hour_p:12000,home_zone:'SAN',available:true}
+  const id=before.operators.find((o:{code:string})=>o.code==='OP-09').id
+  expect((await request('/operators/'+id,profile,'PATCH')).status).toBe(200)
+  expect((await roster()).free_counts.operators).toBe(9)
+  const plan=await proposal()
+  expect((await request('/dispatch/confirm',plan)).status).toBe(201)
+  const driver=plan.proposals[0].operator_id
+  expect((await request('/operators/'+driver,{...profile,available:false},'PATCH')).status).toBe(409)
+  expect((await roster()).operators.find((o:{id:number})=>o.id===driver).available).toBe(true)
+})
+
+test('staff inbox is scoped, requests identify the signed-in user and role changes need an owner',async()=>{
+  async function staff(role:string,operator_id:number|null=null){
+    const credentials={login:crypto.randomUUID()+'@example.test',password:crypto.randomUUID()}
+    const saved=await request('/users',{...credentials,name:role,role,operator_id})
+    expect(saved.status).toBe(201)
+    const response=await fetch(url+'/auth/login',{method:'POST',headers:{'X-Dharti':'1','Content-Type':'application/json'},
+      body:JSON.stringify(credentials)})
+    const cookie=response.headers.get('set-cookie')!.split(';')[0]
+    const api=async (path:string,body?:object,method='POST')=>{
+      const result=await fetch(url+path,{method:body?method:'GET',headers:{cookie,'X-Dharti':'1','Content-Type':'application/json'},
+        body:JSON.stringify(body)})
+      return {status:result.status,body:await result.json()}
+    }
+    return {id:saved.body.id,api}
+  }
+  const desk=await staff('DESK_MANAGER')
+  const operator=await staff('FIELD_OPERATOR',1)
+  const mechanic=await staff('STORE_MECHANIC')
+  const ask={description:'Please let me cover the tool store'}
+  expect((await request('/access-requests',ask)).status).toBe(403)
+  expect((await desk.api('/access-requests',{...ask,user_id:operator.id})).status).toBe(400)
+  expect((await operator.api('/access-requests',{description:'   '})).status).toBe(400)
+  const created=await desk.api('/access-requests',ask)
+  expect(created.status).toBe(201)
+  const request_id=created.body.id
+  expect((await desk.api('/access-requests',ask)).status).toBe(409)
+  expect((await desk.api('/store')).status).toBe(403)
+  expect((await operator.api('/inbox')).body.requests).toEqual([])
+  expect((await mechanic.api('/inbox')).body.requests).toEqual([])
+  expect((await request('/inbox')).body.requests).toEqual(expect.arrayContaining([
+    expect.objectContaining({id:request_id,user_id:desk.id,description:ask.description,status:'PENDING'})
+  ]))
+  const denyPath='/access-requests/'+request_id+'/decline'
+  expect((await mechanic.api(denyPath,{user_id:desk.id})).status).toBe(403)
+  expect((await request(denyPath,{user_id:operator.id})).status).toBe(409)
+  const grant={role:'STORE_MECHANIC',request_id}
+  const edit='/users/'+desk.id
+  expect((await desk.api(edit,grant,'PATCH')).status).toBe(403)
+  expect((await request('/users/'+operator.id,grant,'PATCH')).status).toBe(409)
+  expect((await request(edit,{role:'FIELD_OPERATOR',request_id},'PATCH')).status).toBe(422)
+  expect((await request(edit,{role:'FIELD_OPERATOR',operator_id:1,request_id},'PATCH')).status).toBe(409)
+  expect((await desk.api('/inbox')).body.requests[0].status).toBe('PENDING')
+  expect((await request(denyPath,{user_id:desk.id})).status).toBe(200)
+  expect((await desk.api('/inbox')).body.requests[0].status).toBe('DECLINED')
+  expect((await request(edit,grant,'PATCH')).status).toBe(409)
+  expect((await desk.api('/auth/me')).body.role).toBe('DESK_MANAGER')
+  const again=await desk.api('/access-requests',ask)
+  const approve={...grant,request_id:again.body.id}
+  const attempts=await Promise.all([request(edit,approve,'PATCH'),request(edit,approve,'PATCH')])
+  expect(attempts.map(r=>r.status).sort()).toEqual([200,409])
+  expect((await desk.api('/inbox')).status).toBe(401)
+  expect((await request('/inbox')).body.requests.find((r:{id:number})=>r.id===again.body.id)).toMatchObject({
+    status:'APPROVED',granted_role:'STORE_MECHANIC',user_id:desk.id
+  })
+  expect((await operator.api('/access-requests',{description:'Need help with dispatch'})).status).toBe(201)
+  expect((await mechanic.api('/access-requests',{description:'Need to take calls'})).status).toBe(201)
+  await pool.query("UPDATE requests SET source='MISSED' WHERE id=2")
+  await request('/dispatch/confirm',await proposal())
+  expect((await operator.api('/inbox')).body.activity).toMatchObject([{kind:'job',day}])
+  expect((await mechanic.api('/inbox')).body.activity).toEqual([])
+  expect((await request('/inbox')).body.activity).toMatchObject([{kind:'call'}])
 })

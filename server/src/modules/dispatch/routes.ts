@@ -43,10 +43,17 @@ router.get('/dispatch', async (req, res) => {
     await withTx(async (tx) => {
       await tx.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
       const result = board(await calendar(tx), day, +now())
+      // Reapers are inventory only. They must not enter automatic crew matching.
+      const reapers = (await tx.query("SELECT code,condition,home_zone FROM assets WHERE kind='REAPER' ORDER BY code")).rows
       if (req.user.role === 'STORE_MECHANIC') {
-        return { assets:result.assets, free_counts:result.free_counts, unavailable_reasons:result.unavailable_reasons }
+        return { reapers, assets:result.assets, free_counts:result.free_counts, unavailable_reasons:result.unavailable_reasons }
       }
-      return result
+      if (req.user.role === 'OWNER') {
+        const rates = await tx.query('SELECT id,wage_hour_p FROM operators')
+        const wages = new Map(rates.rows.map(o=>[o.id,o.wage_hour_p]))
+        return { ...result, reapers, operators:result.operators.map(o=>({...o,wage_hour_p:wages.get(o.id)})) }
+      }
+      return { ...result, reapers }
     }),
   )
 })

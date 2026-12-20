@@ -92,6 +92,29 @@ export function storeRouter({ withTx, now, lockCalendar }: FieldDependencies) {
       }),
     )
   })
+  // This route is owner-only under the existing default-deny grants.
+  router.patch('/operators/:id', async (req, res) => {
+    const operatorId = pathId.parse(req.params.id)
+    const input = z.strictObject({ name:note, wage_hour_p:stock, available:z.boolean(), home_zone }).parse(req.body)
+    const saved = await withTx(async tx => {
+      await lockCalendar(tx)
+      const current = required((await tx.query(
+        'SELECT available,home_zone FROM operators WHERE id=$1 FOR UPDATE',[operatorId],
+      )).rows[0], 'Operator')
+      if (current.available !== input.available || current.home_zone !== input.home_zone) {
+        const busy = await tx.query(
+          "SELECT 1 FROM assignments WHERE operator_id=$1 AND state IN ('RESERVED','ACTIVE') LIMIT 1",
+          [operatorId],
+        )
+        if (busy.rowCount) throw new ApiError(409,'OPERATOR_BUSY','Finish or reschedule assigned jobs before changing availability or home zone.')
+      }
+      return (await tx.query(
+        'UPDATE operators SET name=$2,wage_hour_p=$3,available=$4,home_zone=$5 WHERE id=$1 RETURNING id',
+        [operatorId,input.name,input.wage_hour_p,input.available,input.home_zone],
+      )).rows[0]
+    })
+    res.json(saved)
+  })
   router.post('/repairs', async (req, res) => {
     const input = z.strictObject({ asset_id: id, issue: note, part_id: id.optional() }).parse(req.body)
     res.status(201).json(

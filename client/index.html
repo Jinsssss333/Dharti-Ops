@@ -4,19 +4,65 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Dharti Ops</title>
+<link rel="icon" href="/assets/mark.svg">
+<link rel="preload" href="/assets/reddit-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/experience.css">
+<link rel="stylesheet" href="/help.css">
+<link rel="stylesheet" href="/rental-map.css">
+<link rel="stylesheet" href="/inbox.css">
 <script type="module" src="/app.js"></script>
 </head>
 <body>
 <aside>
-<strong><span aria-hidden="true">☘</span> Dharti Ops</strong>
-<small>Cluster Operations</small>
+<div class="identity"><span aria-hidden="true"></span><div><strong>Dharti Ops</strong><small>Cluster Operations</small></div></div>
 <nav aria-label="Primary"></nav>
 </aside>
 <div class="workspace">
+<div class="toolbar">
+  <div class="feature-search">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+    <input type="search" id="feature-query" role="combobox" aria-label="Search features" placeholder="Search features…"
+      aria-autocomplete="list" aria-controls="feature-options" aria-expanded="false" autocomplete="off" spellcheck="false">
+    <kbd>Ctrl K</kbd>
+    <div id="feature-options" role="listbox" aria-label="Matching features" hidden></div>
+    <div id="feature-status" role="status"></div>
+  </div>
+  <button type="button" data-action="refresh" title="Refresh" aria-label="Refresh">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 4v6h-6M3 20v-6h6M4 9a8.5 8.5 0 0 1 15-3l2 4M20 15a8.5 8.5 0 0 1-15 3l-2-4"/></svg>
+  </button>
+  <button type="button" id="inbox-button" aria-label="Inbox" title="Inbox" aria-expanded="false" aria-controls="inbox-panel">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21a3 3 0 0 0 4 0"/></svg>
+    <span hidden></span>
+  </button>
+  <div id="inbox-panel" role="region" aria-label="Notifications" hidden>
+    <section><h2>Inbox</h2><button type="button" class="inbox-close" aria-label="Close inbox">×</button></section>
+    <button type="button" class="request-access" hidden>Request access</button>
+    <div class="inbox-feed" aria-live="polite"></div>
+  </div>
+  <button type="button" data-action="account" aria-label="My account"><span></span><b aria-hidden="true"></b></button>
+</div>
 <header><div><h1></h1><p></p></div><div class="actions"></div></header>
 <div id="notice" role="status"></div>
 <main></main>
+</div>
+<button type="button" id="help-toggle" aria-controls="help-panel" aria-expanded="false" aria-label="Dharti Copilot help">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14a5 5 0 0 1-5 5H9l-6 3V8a5 5 0 0 1 5-5h7a5 5 0 0 1 5 5Z"/><path d="M8 9h7m-7 4h4"/></svg>
+  <span>Help</span>
+</button>
+<div id="help-panel" role="dialog" aria-labelledby="help-title" hidden>
+  <div class="help-head"><div><h2 id="help-title">Dharti Copilot</h2><small>Local help &amp; reports</small></div>
+    <button type="button" aria-label="Close help" id="help-close">×</button></div>
+  <div class="help-body">
+    <div id="conversation" role="log" aria-live="polite" aria-label="Conversation"></div>
+    <div class="help-presets"></div>
+  </div>
+  <form id="help-form">
+    <button type="button" class="help-topics">Show topics</button>
+    <div hidden id="draft-mode">Booking draft <button type="button">Ask a question instead</button></div>
+    <div><input type="text" name="text" aria-label="Ask Dharti Copilot" placeholder="Type a question…" maxlength="2000" required autocomplete="off">
+      <button type="submit" class="primary">Send</button></div>
+  </form>
 </div>
 </body>
 </html>

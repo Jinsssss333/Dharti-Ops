@@ -1,0 +1,35 @@
+.toolbar{position:relative}
+#inbox-button{position:relative}
+#inbox-button[aria-expanded=true]{background:#eaf2e6}
+#inbox-button svg{width:21px;height:21px}
+#inbox-button span{position:absolute;right:0;top:0;padding:1px 5px;border-radius:12px;background:var(--warning);
+  color:white;min-width:18px;font-size:12px;border:1px solid white}
+#inbox-panel{position:absolute;z-index:8;right:var(--gutter);top:calc(100% - 4px);width:min(390px,100% - 2 * var(--gutter));
+  max-height:calc(100dvh - 154px);padding:10px 14px 14px;background:white;border:1px solid var(--line);
+  border-radius:12px;box-shadow:0 12px 36px #162e2026;display:flex;flex-direction:column;gap:6px}
+#inbox-panel .inbox-close{font-size:23px}
+#inbox-panel .request-access{background:var(--green);color:white}
+#inbox-panel .request-access:hover{background:#2e5a38}
+.inbox-feed{overflow:auto;overscroll-behavior:contain;font-size:14px}
+.inbox-feed h3{font-size:13px;letter-spacing:0;padding:12px 6px 4px;color:var(--muted);font-weight:550}
+.inbox-feed :is(a,button,div){display:block;text-align:left;overflow-wrap:anywhere;padding:11px 10px;width:100%;border:0;
+  border-radius:7px;color:var(--green);text-decoration:none;line-height:1.4}
+.inbox-feed button[data-request]{background:#edf4e9;margin-bottom:5px}
+.inbox-feed :is(button[data-request],a):hover{background:#dfeeda}
+.inbox-feed :focus-visible{outline-offset:-3px}
+.inbox-feed :is(p,small){font-weight:400}
+.inbox-feed small{font-size:12px}
+.inbox-feed>p{padding:16px;text-align:center}
+.access-request form,.request-review{margin-top:14px}
+.access-request textarea{font:400 16px/1.45 'Reddit Sans',sans-serif;border-radius:7px;resize:vertical;padding:12px;max-width:100%;width:100%;border:1px solid #a6b2a3}
+.access-request [role=alert]{color:var(--error)}
+.access-request [role=alert]:empty{display:none}
+.request-review{padding:12px;background:#edf4e9;border-radius:8px;margin-bottom:14px;font-size:14px;overflow-wrap:anywhere}
+.request-review p{white-space:pre-wrap;color:#223a27}
+.edit-access .decline-request{color:var(--error)}
+.edit-access form[aria-busy=true]{pointer-events:none;opacity:.7}
+@media(max-width:420px){
+  .toolbar{gap:0}
+  #feature-query{padding-left:30px;padding-right:5px;font-size:14px}
+  .feature-search svg{left:7px;width:16px}
+}
