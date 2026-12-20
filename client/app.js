@@ -369,10 +369,25 @@ function desk({requests,farmers,villages}){
 }
 function plots(){
   const farmer = data.farmers.find(f=>f.id===Number($('[data-action="book"] select[name=farmer_id]').value))
-  $('#plot').innerHTML = select('Village & survey plot','field_id',(farmer?.fields||[]).map(f=>[f.id,
-    [data.villages.find(v=>v.id===f.village_id)?.name,f.label,f.crop,Number(f.acres)+' ac'].join(' · ')]),farmer?.fields.length===1?farmer.fields[0].id:'')+
-    (farmer&&!farmer.fields.length?'<p>Add a field for this farmer first.</p>':'')
-  bookingPicker($('#plot select'),[['village','Add village'],['field','Add field']],quickAdd)
+  const plots=farmer?.fields||[]
+  const container=$('#plot')
+  // The ticket needs a field ID even when there is no choice for staff to make.
+  container.hidden=!farmer||plots.length===1
+  if(plots.length<2){
+    container.innerHTML='<input type="hidden" name="field_id" value="'+(plots[0]?.id??'')+'">'+
+      (farmer&&!plots.length?button('+ Add field','addBookingField'):'')
+    return
+  }
+  container.innerHTML=select('Field','field_id',plots.map(f=>[f.id,fieldDescription(f,farmer)+' · '+Number(f.acres)+' ac']))
+  bookingPicker(container.querySelector('select'),[['field','Add field']],quickAdd)
+}
+function fieldDescription(field,farmer){
+  const village=field.village_id!==farmer.village_id?data.villages.find(v=>v.id===field.village_id)?.name:''
+  return [field.label,field.crop,village].filter(Boolean).join(' · ')
+}
+function focusBookingField(form){
+  const target=form.querySelector('#plot input[type=search],#plot button')||form.elements.service
+  target.focus({preventScroll:true})
 }
 function agreement(){
   const form=$('form[data-action=book]')
@@ -381,7 +396,8 @@ function agreement(){
   const farmer=data.farmers.find(f=>f.id===Number(booking.farmer_id.value))
   const plot=farmer?.fields.find(f=>f.id===Number(booking.field_id.value))
   const rate=booking.service.selectedOptions[0]?.textContent.split(' · ')[1]
-  $('#agreement').innerHTML=row(plot?Number(plot.acres)+' acres':'Select a field', 'Saved field area',badge(rate||'Select service'))
+  const prompt=!farmer?'Select a farmer':farmer.fields.length?'Select a field':'Add a field first'
+  $('#agreement').innerHTML=row(plot?Number(plot.acres)+' ac':prompt,plot?fieldDescription(plot,farmer):'Saved field area',badge(rate||'Select service'))
 }
 const zones=['SAN','DEP','MHO','HAT','RAU']
 const dayPicker = () => shiftPicker(field('Shift date (IST)','day','date',day),day,india)
@@ -742,6 +758,7 @@ document.addEventListener('click',event=>{
   if(owner && page==='access' && kind==='chooseStaff')staffPicker($('#edit-staff').hidden)
   if(owner && page==='access' && kind==='editStaff'){staffPicker(false);editStaff(id)}
   if(kind==='zones')openZoneSummary()
+  if(kind==='addBookingField')quickAdd('field',event.target.closest('button'))
   if(kind==='dictate'){
     const input=event.target.form.elements[id]
     const recognition=new (window.SpeechRecognition||window.webkitSpeechRecognition)()
@@ -869,7 +886,7 @@ async function createRecord(node){
 
 // Use the original setup form and its validators. A village can be created
 // inside a farmer or field dialog without replacing either parent form.
-function quickAdd(kind,origin,term='',villageId){
+function quickAdd(kind,origin,term=''){
   const book=$('form[data-action=book]')
   const inputs=book.elements
   const source=$('#setup-'+kind)
@@ -888,10 +905,6 @@ function quickAdd(kind,origin,term='',villageId){
     if(inputs.farmer_id.value){
       fields.farmer_id.value=inputs.farmer_id.value
       fields.farmer_id.dispatchEvent(new Event('change',{bubbles:true}))
-    }
-    if(villageId){
-      fields.village_id.value=villageId
-      fields.village_id.dataset.edited='true'
     }
     if(term&&!fields.label.value)fields.label.value=term
   }else{
@@ -958,15 +971,12 @@ function quickAdd(kind,origin,term='',villageId){
       if(kind==='village')origin.dataset.edited='true'
       origin.dispatchEvent(new Event('input',{bubbles:true}))
       origin.dispatchEvent(new Event('change',{bubbles:true}))
-    }else if(kind==='village'){
-      // A village alone cannot identify the survey plot for a ticket.
-      quickAdd('field',origin,'',record.id)
     }else{
       inputs.farmer_id.value=kind==='farmer'?record.id:record.farmer_id
       plots()
       if(kind==='field')inputs.field_id.value=record.id
       agreement()
-      book.querySelector('#plot input').focus({preventScroll:true})
+      focusBookingField(book)
     }
     const query=$('.setup-search input')
     if(query.value)filter(query)
@@ -1009,6 +1019,7 @@ async function submit(formNode){
       return 'Field saved.'
     case 'book':{
       const farmer=data.farmers.find(f=>f.id===Number(values.farmer_id))
+      if(!farmer?.fields.some(field=>field.id===Number(values.field_id)))throw Error('Add or select a field for this farmer before queuing.')
       let request=values.request
       if(values.end<=values.start)throw Error('Choose an end time after the start.')
       if(request==='new'){
@@ -1201,7 +1212,7 @@ mountHelp({allowed,api,india,money,time,activePage:()=>page,applyDraft(draft){
   showFieldFeedback(book.end)
   agreement()
   $('#agreement').insertAdjacentHTML('beforeend',row('60-minute preview · no reservation',draft.availability))
-  book.field_id.focus()
+  focusBookingField(form)
 }})
 window.onhashchange=()=>{
   $('dialog')?.close()

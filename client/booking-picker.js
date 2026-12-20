@@ -10,7 +10,7 @@ export function bookingPicker(select,actions,add){
   const input=document.createElement('input')
   input.type='search'
   input.autocomplete='off'
-  input.placeholder=select.name==='farmer_id'?'Find a farmer or phone':'Find a village or survey plot'
+  input.placeholder=select.name==='farmer_id'?'Find a farmer or phone':'Choose a saved field'
   input.setAttribute('role','combobox')
   input.setAttribute('aria-autocomplete','list')
   input.setAttribute('aria-expanded','false')
